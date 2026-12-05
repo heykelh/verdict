@@ -127,3 +127,16 @@ def test_delai_transmis_a_apify(monkeypatch):
     monkeypatch.setattr(ss, "urlopen", fake_urlopen)
     assert ss._post("a~b", {}, run_timeout=180) == []
     assert vu["url"].endswith("&timeout=180") and vu["timeout"] == 200
+
+
+def test_lecture_annonce_leboncoin_liens_en_texte(monkeypatch):
+    sent = {}
+
+    def fake_post(actor, payload, timeout=300):
+        sent.update(payload=payload)
+        return [LBC]
+
+    monkeypatch.setattr(ss, "_post", fake_post)
+    items = ss.fetch_ad("leboncoin", LBC["url"])
+    assert sent["payload"]["startUrls"] == [LBC["url"]]          # pas [{"url": ...}] : refuse par l'acteur
+    assert ss.to_candidate(items[0]).prix_eur == 7490

@@ -583,7 +583,8 @@ def _fetch_ad_raw(source: str, url: str) -> list[dict]:
     if source == "kleinanzeigen":
         return fetch_kleinanzeigen_ad(url)
     if source == "leboncoin":
-        payload = {"startUrls": [{"url": url}], "maxResults": 1}
+        # Cet acteur attend des liens en texte simple (et non des objets {"url": ...}).
+        payload = {"startUrls": [url], "maxResults": 1}
     elif source == "lacentrale":
         # Mode detail : description, puissance, proprietaires, historique de prix.
         payload = {"startUrls": [{"url": url}], "scrapeDetailPages": True, "maxItems": 1}

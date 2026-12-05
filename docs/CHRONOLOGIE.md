@@ -441,6 +441,12 @@ Variables d'environnement :
 - Corpus et rapports hors Git (`data/fixtures/`, `data/bench/`) : annonces réelles (vendeurs, villes).
 - Tests : 100 au vert (5 nouveaux sur le rejeu). Banc vérifié de bout en bout sur un corpus simulé.
 - Reste à faire : premier enregistrement réel (petit, puis complet), lecture du rapport, corrections.
+- Premier enregistrement réel (France, 3 modèles, 3 annonces par site, 200 s) et premier rapport du banc
+  (commit `8fa936b`). **Bug bloquant trouvé : toute analyse d'un lien Leboncoin échouait** (HTTP 400 de
+  l'acteur : `startUrls` attend des liens en texte simple, on envoyait des objets `{"url": ...}`). Corrigé
+  et testé. Autres pistes à vérifier sur le corpus : liens AutoScout24 France renvoyés en `autoscout24.com`
+  (donc classés Allemagne : coût d'import, comparables allemands), carburant non lu sur AutoScout24,
+  date non lue sur La Centrale, écarts extrêmes avec le marché sur La Centrale.
 ---
 
 ## 5. Registre des décisions
@@ -525,6 +531,7 @@ Variables d'environnement :
 | 23/11 | « A 180 CDI » reconnu comme un OM651 | Mots-clés « 180 cdi » et « cdi » trop larges | Retirés ; règle Mercedes 160/180 diesel → 1.5 OM607/608 |
 | 23/11 | BMW « 320 » ou Mercedes « A 180 » introuvables sur les sites français | Ces sites classent par série (« Série 3 », « Classe A ») | Traduction du modèle + contrôle du modèle dans l'annonce |
 | 05/12 | Recherche France : « Failed to fetch » en moins de 5 s | Serveur Render endormi : page d'attente illisible pour le site, un seul nouvel essai après 4 s | Réveil automatique avec voyant, recherche en tâche de fond, délai par site |
+| 05/12 | Analyse d'un lien Leboncoin : HTTP 502 (« Input is not valid: Field input.startUrls ») | L'acteur attend `startUrls` en liste de textes, pas d'objets `{"url"}` (trouvé par le banc d'essai) | Liens envoyés en texte simple + test |
 | 05/12 | Voyant « Serveur injoignable » alors que le serveur répondait | Site ouvert depuis www.autoverdicts.fr, adresse absente de `VERDICT_CORS_ORIGINS` (console : « blocked by CORS policy ») | Les 4 adresses autoverdicts + Vercel ajoutées sur Render |
 
 ---

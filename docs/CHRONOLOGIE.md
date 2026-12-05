@@ -38,13 +38,14 @@ Pas de donnée inventée : on affiche « données insuffisantes » ou « non com
 
 ---
 
-## 3. Architecture actuelle (23/11/2026)
+## 3. Architecture actuelle (05/12/2026)
 
 Monorepo `verdict` (GitHub `heykelh/verdict`) :
 - `packages/core` — moteur Python : contrats Pydantic, malus 2026, mapping des annonces des 6 sites
   (`adapters/scrapers/search_sources.py`, marchés `de` et `fr`), note « bon plan » sur 100 (`engine/ranking.py`), prix de marché
   estimé à partir de comparables (`engine/market_value.py`), marque et modèle lus dans un titre (`vehicle_names.py`).
-- `apps/api` — FastAPI : `/health`, `/search`, `/evaluate-url`, `/market-value`, `/engine-ai`, `/evaluate`,
+- `apps/api` — FastAPI : `/health`, `/search`, `/search/start` + `/search/status/{id}` (recherche en tâche de fond),
+  `/evaluate-url`, `/market-value`, `/engine-ai`, `/evaluate`,
   `/evaluate-from-url`, `/evaluation/{id}`, `/comparables`, `/debug/raw`. `verdict_api/engine_ai.py` : analyse IA
   du moteur (Claude + recherche web limitée aux sites de fiches techniques, cache 30 jours).
 - `apps/web` — Next.js 15 / TypeScript :
@@ -55,6 +56,7 @@ Monorepo `verdict` (GitHub `heykelh/verdict`) :
   - `app/admin/layout.tsx` + `components/ConsoApify.tsx` + `app/admin/api/conso/route.ts` : bouton « Conso Apify » (jour et mois) ;
   - `components/Report.tsx` : bilan et rapport PDF ; `components/EngineAI.tsx` : analyse IA du moteur dans le bilan ;
     `lib/scoring.ts` : notes sur 20 ; `lib/reference.ts` : base de prix ;
+  - `lib/server.ts` + `components/ServerStatus.tsx` : réveil du serveur Render et voyant (admin et accueil) ;
   - `lib/powertrain.ts` : déduction du moteur (code, titre, puis règles marque + modèle + année + carburant + puissance) ;
   - `lib/engines.ts` (30 moteurs, problèmes sourcés par année), `lib/critair.ts`, `lib/checks.ts`, `lib/types.ts` ;
   - `middleware.ts` : identifiant et mot de passe sur tout le site.
@@ -369,6 +371,38 @@ Variables d'environnement :
 - Reste à faire : `ANTHROPIC_API_KEY` dans Render ; Manual Deploy Render ; premier vrai lancement des
   acteurs Leboncoin et La Centrale (autoriser les acteurs dans Apify si demandé, vérifier avec
   `/debug/raw?source=leboncoin&make=Renault&model=Clio`) ; repasser le repo en privé.
+- Suite (fin novembre) : lot poussé (`fcf4dbe`) et Render redéployé. Pas de clé Anthropic : décision de
+  ne jamais l'activer (voir 05/12).
+
+### 05/12/2026 — « Failed to fetch » en recherche France : réveil du serveur, recherche en tâche de fond
+- **Constat** : la recherche France échoue en moins de 5 secondes avec « Failed to fetch ». Vérifié :
+  Render tourne bien avec la nouvelle version (`/engine-ai` et `market` présents dans `/openapi.json`)
+  et `/search` attrape toutes ses erreurs : ce n'est donc pas un bug du code mais la connexion.
+  Cause retenue : **serveur Render endormi** (veille après 15 min sans requête, environ 1 min pour
+  repartir, page d'attente illisible pour un appel venant du site) ; l'ancien code ne réessayait
+  qu'une fois après 4 s.
+- **Voyant serveur** (`lib/server.ts`, `components/ServerStatus.tsx`) dans l'admin (France et Allemagne)
+  et sur l'accueil (seulement s'il n'est pas prêt) : « Réveil du serveur (jusqu'à 1 minute)… »,
+  « Serveur prêt », « Serveur injoignable » + Réessayer. La page interroge `/health` toutes les 3 s
+  dès l'ouverture ; recherche, analyse de lien, prix de marché et outil plaque attendent le réveil
+  (2 minutes au plus) au lieu d'échouer.
+- **Recherche en tâche de fond** : `/search/start` lance la recherche et répond tout de suite par un
+  numéro ; le site demande `/search/status/{id}` toutes les 3 s et affiche l'avancement par site
+  (« Leboncoin : terminé (12 annonces) · La Centrale : en cours… »). Plus de longue connexion ouverte
+  que le réseau pourrait couper. Si le serveur redémarre pendant la recherche, message clair (404).
+  `/search` est gardé (compatibilité, tests), et le site y revient si `/search/start` n'existe pas.
+- **3 minutes au plus par site** (`SITE_TIMEOUT_S = 180`) : le passage Apify est arrêté au-delà
+  (paramètre `timeout` d'Apify, plus de coût), le site va dans « Sites indisponibles » et les autres
+  donnent leurs annonces.
+- **Messages d'erreur** avec le temps écoulé et la cause probable.
+- **Analyse IA masquée** quand la clé Anthropic n'est pas sur le serveur (réponse 503) : plus de bloc
+  « Indisponible » dans le bilan.
+- Bouton « redémarrer Render » écarté (voir décisions).
+- Tests : 95 au vert (4 nouveaux : recherche en tâche de fond, recherche inconnue, avancement et délai
+  par site, délai transmis à Apify). Build vérifié ; captures : voyant en réveil puis prêt, avancement
+  par site, site trop lent dans « Sites indisponibles ».
+- Reste à faire : Manual Deploy Render ; vérifier une recherche France réelle (temps par site, coût dans
+  Conso Apify).
 
 ---
 
@@ -405,6 +439,10 @@ Variables d'environnement :
 | 23/11 | L'IA identifie et explique le moteur, avec sources, mais ne calcule aucune note (précise la décision du 22/10) | Raisonnement de motoriste sur des fiches techniques ; les notes restent déterministes |
 | 23/11 | Recherche IA limitée à des sites de fiches techniques, résultat en cache 30 jours | Fiabilité des sources et coût maîtrisé (une voiture identique n'est payée qu'une fois) |
 | 23/11 | Pas d'analyse IA sur l'exemple de l'accueil | Il s'affiche à chaque visite : ce serait payer à chaque visiteur |
+| fin 11 | Pas de clé Anthropic : l'analyse IA reste inactive et masquée | Choix du propriétaire ; la déduction par règles suffit |
+| 05/12 | Réveil automatique du serveur + voyant, plutôt qu'un bouton « redémarrer Render » | Un serveur endormi se réveille à la première requête ; redémarrer ne va pas plus vite, coupe les recherches en cours et demanderait une clé API Render (contrôle total du compte) dans Vercel |
+| 05/12 | Recherche en tâche de fond avec avancement par site | Plus de longue connexion qui peut être coupée ; on voit quel site est lent |
+| 05/12 | 3 minutes au plus par site, passage Apify arrêté au-delà | Un site lent ne bloque plus les autres et ne coûte plus au-delà |
 
 ---
 
@@ -445,6 +483,7 @@ Variables d'environnement :
 | 23/11 | « TCe 90 » reconnu comme un 1.3 TCe | Mot-clé « tce 90 » rangé par erreur dans le 1.3 TCe | Mot-clé retiré, fiche 0.9 TCe créée |
 | 23/11 | « A 180 CDI » reconnu comme un OM651 | Mots-clés « 180 cdi » et « cdi » trop larges | Retirés ; règle Mercedes 160/180 diesel → 1.5 OM607/608 |
 | 23/11 | BMW « 320 » ou Mercedes « A 180 » introuvables sur les sites français | Ces sites classent par série (« Série 3 », « Classe A ») | Traduction du modèle + contrôle du modèle dans l'annonce |
+| 05/12 | Recherche France : « Failed to fetch » en moins de 5 s | Serveur Render endormi : page d'attente illisible pour le site, un seul nouvel essai après 4 s | Réveil automatique avec voyant, recherche en tâche de fond, délai par site |
 
 ---
 
@@ -463,7 +502,9 @@ Variables d'environnement :
 
 ---
 
-## 8. État actuel (23/11/2026)
+## 8. État actuel (05/12/2026)
+
+- Voyant du serveur et réveil automatique ; recherche en tâche de fond avec avancement par site.
 
 - Tout le site protégé par identifiant et mot de passe (depuis le 06/11).
 - Liens d'annonces français acceptés (Leboncoin, La Centrale, AutoScout24 France) en plus des allemands.

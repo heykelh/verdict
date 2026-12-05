@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
@@ -587,12 +588,23 @@ def fetch_kleinanzeigen_ad(url: str) -> list[dict]:
     return [it for it in items if isinstance(it, dict) and it.get("title")]
 
 
-def _post(actor: str, payload: dict, timeout: int = 300) -> list[dict]:
+# Duree maximale d'un site pendant une recherche (secondes). Au-dela, le passage Apify est arrete
+# (il ne coute plus rien) et le site apparait dans « Sites indisponibles » ; les autres sites
+# donnent quand meme leurs annonces.
+SITE_TIMEOUT_S = 180
+
+
+def _post(actor: str, payload: dict, timeout: int = 300, run_timeout: int | None = None) -> list[dict]:
+    """Lance un acteur Apify et attend ses annonces. `run_timeout` (secondes) arrete aussi le
+    passage cote Apify, pour qu'un site trop lent ne bloque ni ne coute au-dela."""
     token = settings.apify_token
     if not token:
         raise ValueError("VERDICT_APIFY_TOKEN manquant dans .env")
     url = (f"https://api.apify.com/v2/acts/{actor}"
            f"/run-sync-get-dataset-items?token={token}")
+    if run_timeout:
+        url += f"&timeout={int(run_timeout)}"
+        timeout = int(run_timeout) + 20
     req = Request(url, data=json.dumps(payload).encode("utf-8"),
                   headers={"Content-Type": "application/json"}, method="POST")
     try:
@@ -601,6 +613,8 @@ def _post(actor: str, payload: dict, timeout: int = 300) -> list[dict]:
     except HTTPError as e:
         body = e.read().decode("utf-8", errors="ignore")[:300]
         raise RuntimeError(f"{actor} HTTP {e.code} : {body}") from None
+    except (TimeoutError, socket.timeout):
+        raise RuntimeError(f"site trop lent : pas de reponse en {timeout} s") from None
 
 
 def _passes(c: Candidate, f: dict) -> bool:
@@ -624,13 +638,16 @@ def _passes(c: Candidate, f: dict) -> bool:
 
 def search_source(source, make, model, f: dict | None = None,
                   max_results: int = 40, stats: dict | None = None,
-                  max_age_days: int | None = MAX_AGE_DAYS) -> list[Candidate]:
+                  max_age_days: int | None = MAX_AGE_DAYS,
+                  run_timeout: int | None = None) -> list[Candidate]:
     """Lit un site et renvoie les annonces exploitables. `stats` (facultatif) recoit
     l'entonnoir : recues, illisibles, hors criteres, trop anciennes, retenues."""
     f = f or {}
     if source == "kleinanzeigen":
         max_results = int(max_results * KLEIN_BOOST)
-    items = _post(_ACTORS[source], _payload(source, make, model, f, max_results))
+    payload = _payload(source, make, model, f, max_results)
+    items = (_post(_ACTORS[source], payload, run_timeout=run_timeout) if run_timeout
+             else _post(_ACTORS[source], payload))
     items = [normalize(source, it) for it in items]
     if source == "kleinanzeigen":
         # On ne garde que les pages d'annonce (pas les pages de resultats), dans la limite demandee.
@@ -673,18 +690,27 @@ def search_source(source, make, model, f: dict | None = None,
 
 def search_all(make, model, f: dict | None = None, max_results: int = 40,
                sources=None, stats: dict | None = None,
-               max_age_days: int | None = MAX_AGE_DAYS) -> tuple[list[Candidate], dict]:
+               max_age_days: int | None = MAX_AGE_DAYS,
+               on_progress=None, run_timeout: int | None = None) -> tuple[list[Candidate], dict]:
+    """Interroge les sites en parallele. `on_progress(site, etat, detail)` (facultatif) est appele
+    quand un site a fini : etat « termine » (detail = nombre d'annonces retenues) ou « erreur »."""
     f = f or {}
     sources = sources or MARKETS["de"]
     allc: list[Candidate] = []
     errors: dict = {}
     with ThreadPoolExecutor(max_workers=max(1, len(sources))) as ex:
-        futs = {ex.submit(search_source, s, make, model, f, max_results, stats, max_age_days): s
+        futs = {ex.submit(search_source, s, make, model, f, max_results, stats, max_age_days,
+                          run_timeout): s
                 for s in sources}
         for fut in as_completed(futs):
             s = futs[fut]
             try:
-                allc.extend(fut.result())
+                found = fut.result()
+                allc.extend(found)
+                if on_progress:
+                    on_progress(s, "termine", len(found))
             except Exception as e:
                 errors[s] = str(e)
+                if on_progress:
+                    on_progress(s, "erreur", str(e)[:200])
     return allc, errors

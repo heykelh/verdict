@@ -11,9 +11,14 @@ import { bestPreuve, PREUVE_LABEL } from "@/lib/engines";
 import { identifyEngine, CONFIANCE_LABEL } from "@/lib/powertrain";
 import { sourcesOf, srcNom, type Market } from "@/lib/markets";
 import PlaqueTool from "@/components/PlaqueTool";
+import ServerStatus from "@/components/ServerStatus";
+import { API, ensureServer, markServerOk, useServerStatus } from "@/lib/server";
 import { mileageFlag } from "@/lib/checks";
 
-const API = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+type SiteProgress = { etat: "en_cours" | "termine" | "erreur"; annonces?: number; erreur?: string };
+type JobStatus = { state: "running" | "done"; elapsed_s: number; progress: Record<string, SiteProgress>; result?: SearchResults };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const INK = "#17140d", SAND = "#efe7cf", GOLD = "#efa808";
 const BLUE = "#2f6f9f", RED = "#b2321f", GREEN = "#3e7d34", OCRE = "#9c6b00";
@@ -389,10 +394,10 @@ export default function MarketSearch({ market }: { market: Market }) {
   const [limit, setLimit] = useState(10);
   const [fresh, setFresh] = useState(0);
   const [srcSel, setSrcSel] = useState<string[]>(SOURCES.map((s) => s.id));
-
-  useEffect(() => {
-    fetch(`${API}/health`).catch(() => {});
-  }, []);
+  // Voyant du serveur (réveil automatique à l'ouverture) et avancement de la recherche par site.
+  const [server, recheckServer, setServer] = useServerStatus();
+  const [progress, setProgress] = useState<Record<string, SiteProgress> | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!loading) return;
     setMsgIdx(0);
@@ -416,18 +421,59 @@ export default function MarketSearch({ market }: { market: Market }) {
       fuel_types: fuels.length ? fuels : null,
       days_max: fresh || null, limit: lim, sources: srcSel, market,
     });
-    const call = () => fetch(`${API}/search`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body,
-    });
+    const t0 = Date.now();
+    setProgress(null); setElapsed(0);
     try {
-      let r: Response;
-      try { r = await call(); }
-      catch { await new Promise((res) => setTimeout(res, 4000)); r = await call(); }
-      if (!r.ok) {
-        const t = await r.json().catch(() => null);
-        throw new Error(t?.detail || "Erreur API " + r.status);
+      // 1. Serveur réveillé (jusqu'à 2 minutes si Render dormait).
+      if (!(await ensureServer(setServer))) {
+        throw new Error("le serveur d'analyse ne répond pas depuis 2 minutes. Vérifie son état sur Render (Events, Logs), puis clique sur Réessayer à côté du voyant");
       }
-      const data: SearchResults = await r.json();
+      // 2. Lancement de la recherche : le serveur répond tout de suite avec un numéro.
+      const post = (path: string) => fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      let start: Response | null = null;
+      for (let i = 0; i < 3 && !start; i++) {
+        try { start = await post("/search/start"); }
+        catch { await sleep(3000); }
+      }
+      if (!start) throw new Error("le serveur n'a pas accepté la recherche (connexion impossible)");
+      let data: SearchResults;
+      if (start.status === 404) {
+        // API pas encore redéployée : ancienne recherche en une seule requête.
+        const r = await post("/search");
+        if (!r.ok) throw new Error("Erreur API " + r.status);
+        data = await r.json();
+      } else {
+        if (!start.ok) {
+          const t = await start.json().catch(() => null);
+          throw new Error(t?.detail || "Erreur API " + start.status);
+        }
+        const { job_id, sources } = await start.json() as { job_id: string; sources: string[] };
+        setProgress(Object.fromEntries(sources.map((s) => [s, { etat: "en_cours" } as SiteProgress])));
+        // 3. Avancement toutes les 3 secondes, jusqu'à 7 minutes.
+        let fails = 0;
+        let done: SearchResults | null = null;
+        while (!done) {
+          await sleep(3000);
+          setElapsed(Math.round((Date.now() - t0) / 1000));
+          if (Date.now() - t0 > 7 * 60 * 1000) throw new Error("la recherche dure depuis plus de 7 minutes, elle a été abandonnée");
+          let st: Response;
+          try { st = await fetch(`${API}/search/status/${job_id}`, { cache: "no-store" }); }
+          catch {
+            if (++fails >= 8) throw new Error("connexion au serveur perdue pendant la recherche");
+            continue;
+          }
+          fails = 0;
+          if (st.status === 404) {
+            throw new Error("le serveur a redémarré pendant la recherche (mise en veille ou manque de mémoire sur Render) : relance la recherche");
+          }
+          if (!st.ok) throw new Error("Erreur API " + st.status);
+          const js = await st.json() as JobStatus;
+          setProgress(js.progress);
+          if (js.state === "done" && js.result) done = js.result;
+        }
+        data = done;
+      }
+      markServerOk();
       if (mode === "new") {
         setErr(null);
         setSRes(data);
@@ -446,8 +492,9 @@ export default function MarketSearch({ market }: { market: Market }) {
       }
     } catch (e) {
       const detail = e instanceof Error ? e.message : String(e);
+      const sec = Math.round((Date.now() - t0) / 1000);
       if (mode === "new") {
-        setErr(`La recherche n'a pas abouti (${detail}). Le serveur gratuit met parfois 30 a 60s a se reveiller : reessaie dans un instant.`);
+        setErr(`La recherche n'a pas abouti au bout de ${sec} s : ${detail}.`);
       } else {
         setMoreErr(`Les annonces supplementaires n'ont pas pu etre chargees (${detail}). Les annonces deja trouvees restent affichees.`);
       }
@@ -476,6 +523,7 @@ export default function MarketSearch({ market }: { market: Market }) {
           {PAYS[market].slogan}
         </div>
         <Onglets market={market} />
+        <ServerStatus state={server} onRetry={recheckServer} variant="admin" />
         <div style={{ height: 10, marginTop: 16, border: `2px solid ${INK}`, background: "repeating-linear-gradient(90deg,#efa808 0 18px,#141008 18px 36px)" }} />
       </div>
 
@@ -539,11 +587,27 @@ export default function MarketSearch({ market }: { market: Market }) {
       {/* Loader pendant la recherche */}
       {loading && (
         <div style={{ ...panel, textAlign: "center" }}>
-          <div style={{ fontFamily: '"Anton", sans-serif', fontSize: 16, color: INK, marginBottom: 10 }}>{LOAD_MSGS[msgIdx]}</div>
+          <div style={{ fontFamily: '"Anton", sans-serif', fontSize: 16, color: INK, marginBottom: 10 }}>
+            {server === "reveil" ? "Reveil du serveur (jusqu'a 1 minute)..." : progress ? `Recherche en cours, ${elapsed} s` : LOAD_MSGS[msgIdx]}
+          </div>
           <div style={{ position: "relative", height: 10, background: "#d8cba0", border: `2px solid ${INK}`, borderRadius: 3, overflow: "hidden" }}>
             <div style={{ position: "absolute", top: 0, bottom: 0, width: "45%", background: GOLD, animation: "dmg-slide 1.2s linear infinite" }} />
           </div>
-          <div style={{ ...hint, marginTop: 8 }}>Reste sur la page, ca peut prendre jusqu'a une minute selon les sites.</div>
+          {progress && (
+            <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap", marginTop: 10, fontSize: 13, color: INK }}>
+              {Object.entries(progress).map(([site, p]) => (
+                <span key={site}>
+                  <b>{srcNom(site)}</b> :{" "}
+                  {p.etat === "termine" ? <span style={{ color: "#3e7d34" }}>termine ({p.annonces} annonce{(p.annonces || 0) > 1 ? "s" : ""})</span>
+                    : p.etat === "erreur" ? <span style={{ color: RED }} title={p.erreur}>indisponible</span>
+                    : <span style={{ color: "#8a6a10" }}>en cours...</span>}
+                </span>
+              ))}
+            </div>
+          )}
+          <div style={{ ...hint, marginTop: 8 }}>
+            Tu peux rester sur la page : chaque site a 3 minutes au plus. Un site trop lent est mis de cote et les autres donnent leurs annonces.
+          </div>
         </div>
       )}
 

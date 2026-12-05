@@ -1,6 +1,9 @@
 """API VERDICT : expose le moteur en HTTP. Ne calcule rien, delegue a verdict_core."""
 from __future__ import annotations
 
+import threading
+import time
+import uuid
 from collections import Counter
 from datetime import date
 from urllib.parse import urlparse
@@ -11,8 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from verdict_core.adapters.scrapers import apify_mobile
 from verdict_core.adapters.scrapers.registry import gather
 from verdict_core.adapters.scrapers.search_sources import (
-    _ACTORS, FR_SOURCES, MARKETS, _payload, _post, _posted_date, fetch_ad, market_of, search_all,
-    to_candidate,
+    _ACTORS, FR_SOURCES, MARKETS, SITE_TIMEOUT_S, _payload, _post, _posted_date, fetch_ad, market_of,
+    search_all, to_candidate,
 )
 from verdict_core.cli import run
 from verdict_core.config import settings
@@ -95,8 +98,14 @@ def comparables(req: ComparablesRequest) -> ComparablesResponse:
     return ComparablesResponse(count=len(comps), comparables=comps)
 
 
-@app.post("/search")
-def search_cars(req: CarSearchRequest):
+def _search_sources(req: CarSearchRequest) -> list[str]:
+    """Sites coches, sinon tous ceux du marche demande (Allemagne par defaut)."""
+    return list(req.sources or MARKETS.get(req.market or "de", MARKETS["de"]))
+
+
+def _run_search(req: CarSearchRequest, on_progress=None) -> dict:
+    """Recherche complete : sites en parallele, classement, cout pose. Ne leve jamais :
+    une erreur est renvoyee dans `errors` pour etre affichee par le site."""
     import traceback
     try:
         n = max(1, min(getattr(req, "limit", 10), 50))
@@ -108,10 +117,10 @@ def search_cars(req: CarSearchRequest):
             "fuel_types": req.fuel_types, "days_max": getattr(req, "days_max", None),
         }
         stats: dict = {}
-        # Sites coches, sinon tous ceux du marche demande (Allemagne par defaut).
-        sources = req.sources or MARKETS.get(req.market or "de", MARKETS["de"])
+        sources = _search_sources(req)
+        kwargs = {"on_progress": on_progress} if on_progress else {}
         cands, errors = search_all(req.make, req.model, f=f, max_results=pool,
-                                   sources=sources, stats=stats)
+                                   sources=sources, stats=stats, run_timeout=SITE_TIMEOUT_S, **kwargs)
         counts = dict(Counter(c.source for c in cands))
         ranked, _med = rank_candidates(cands)
         # Doublons entre sites (meme voiture) retires par le classement.
@@ -129,6 +138,70 @@ def search_cars(req: CarSearchRequest):
     except Exception as e:
         return {"count": 0, "candidates": [], "counts": {}, "funnel": {},
                 "errors": {"erreur": str(e), "trace": traceback.format_exc()[-900:]}}
+
+
+@app.post("/search")
+def search_cars(req: CarSearchRequest):
+    """Recherche en une seule requete (gardee pour compatibilite et pour les tests)."""
+    return _run_search(req)
+
+
+# --- Recherche en tache de fond -------------------------------------------------------------
+# Le site lance la recherche (/search/start), recoit un numero tout de suite, puis demande
+# l'avancement toutes les 3 s (/search/status/{id}). Plus de longue connexion ouverte que le
+# reseau pourrait couper, et l'avancement par site est visible. Les recherches sont gardees en
+# memoire : un redemarrage du serveur les efface (le site l'explique alors clairement).
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+_JOB_TTL_S = 3600
+
+
+def _purge_jobs() -> None:
+    now = time.time()
+    with _JOBS_LOCK:
+        for jid in [j for j, v in _JOBS.items() if now - v["started"] > _JOB_TTL_S]:
+            del _JOBS[jid]
+
+
+@app.post("/search/start")
+def search_start(req: CarSearchRequest):
+    _purge_jobs()
+    jid = uuid.uuid4().hex[:16]
+    sources = _search_sources(req)
+    job = {"state": "running", "started": time.time(), "finished": None,
+           "progress": {s: {"etat": "en_cours"} for s in sources}, "result": None}
+    with _JOBS_LOCK:
+        _JOBS[jid] = job
+
+    def progress(site: str, etat: str, detail) -> None:
+        with _JOBS_LOCK:
+            job["progress"][site] = ({"etat": etat, "annonces": detail} if etat == "termine"
+                                     else {"etat": etat, "erreur": detail})
+
+    def work() -> None:
+        result = _run_search(req, on_progress=progress)
+        with _JOBS_LOCK:
+            job["result"] = result
+            job["state"] = "done"
+            job["finished"] = time.time()
+
+    threading.Thread(target=work, daemon=True, name=f"search-{jid}").start()
+    return {"job_id": jid, "sources": sources, "site_timeout_s": SITE_TIMEOUT_S}
+
+
+@app.get("/search/status/{job_id}")
+def search_status(job_id: str):
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail=(
+                "Recherche introuvable : le serveur a probablement redemarre pendant la recherche."))
+        end = job["finished"] or time.time()
+        out = {"state": job["state"], "elapsed_s": round(end - job["started"]),
+               "progress": {k: dict(v) for k, v in job["progress"].items()}}
+        if job["state"] == "done":
+            out["result"] = job["result"]
+    return out
 
 
 @app.post("/evaluate-url")

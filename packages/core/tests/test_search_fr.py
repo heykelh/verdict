@@ -92,3 +92,38 @@ def test_lecture_d_une_annonce_francaise(monkeypatch):
     items = ss.fetch_ad("lacentrale", LC["url"])
     assert sent["payload"]["scrapeDetailPages"] is True
     assert ss.to_candidate(items[0]).prix_eur == 9990
+
+
+def test_avancement_et_delai_par_site(monkeypatch):
+    vus, etapes = {}, []
+
+    def fake_post(actor, payload, timeout=300, run_timeout=None):
+        vus[actor] = run_timeout
+        if "lacentrale" in actor:
+            raise RuntimeError("site trop lent : pas de reponse en 200 s")
+        return [LBC]
+
+    monkeypatch.setattr(ss, "_post", fake_post)
+    cands, errors = ss.search_all("Renault", "Clio", sources=["leboncoin", "lacentrale"],
+                                  on_progress=lambda s, e, d: etapes.append((s, e)), run_timeout=180)
+    assert len(cands) == 1 and "trop lent" in errors["lacentrale"]
+    assert sorted(etapes) == [("lacentrale", "erreur"), ("leboncoin", "termine")]
+    assert set(vus.values()) == {180}
+
+
+def test_delai_transmis_a_apify(monkeypatch):
+    vu = {}
+
+    class FakeResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b"[]"
+
+    def fake_urlopen(req, timeout=None):
+        vu["url"], vu["timeout"] = req.full_url, timeout
+        return FakeResp()
+
+    monkeypatch.setattr(ss.settings, "apify_token", "t")
+    monkeypatch.setattr(ss, "urlopen", fake_urlopen)
+    assert ss._post("a~b", {}, run_timeout=180) == []
+    assert vu["url"].endswith("&timeout=180") and vu["timeout"] == 200

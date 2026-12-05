@@ -9,7 +9,7 @@ import type { MarketValue } from "@/lib/types";
 import { bestPreuve, PREUVE_LABEL } from "@/lib/engines";
 import { identifyEngine, CONFIANCE_LABEL } from "@/lib/powertrain";
 
-const API = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+import { API, ensureServer } from "@/lib/server";
 const INK = "#17140d", SAND = "#efe7cf", GOLD = "#efa808";
 const RED = "#b2321f", GREEN = "#3e7d34", OCRE = "#9c6b00";
 
@@ -61,6 +61,7 @@ export default function PlaqueTool() {
       const km = num(kmS);
       if (km === null || !v.annee) { setStep(""); return; }
       setStep("prix");
+      await ensureServer();
       const r2 = await fetch(`${API}/market-value`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

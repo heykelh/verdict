@@ -65,7 +65,7 @@ def test_evaluate_from_url_introuvable(monkeypatch):
 def test_market_value(monkeypatch):
     from verdict_core.market_types import Candidate
 
-    def fake_search_all(make, model, f=None, max_results=40, sources=None, stats=None, max_age_days=None):
+    def fake_search_all(make, model, f=None, max_results=40, sources=None, stats=None, max_age_days=None, **kw):
         assert (make, model) == ("BMW", "X1")
         assert f["year_min"] == 2016 and f["year_max"] == 2020
         comps = [Candidate(source="autoscout24", prix_eur=18000 - 900 * (2018 - a) - 300 * i, annee=a,
@@ -117,7 +117,7 @@ def test_sources_reconnues_par_lien():
 def test_market_value_annonce_francaise_compare_en_france(monkeypatch):
     vus = {}
 
-    def fake_search_all(make, model, f=None, max_results=40, sources=None, stats=None, max_age_days=None):
+    def fake_search_all(make, model, f=None, max_results=40, sources=None, stats=None, max_age_days=None, **kw):
         vus["sources"] = sources
         return [], {}
 
@@ -131,7 +131,7 @@ def test_market_value_annonce_francaise_compare_en_france(monkeypatch):
 def test_search_marche_france(monkeypatch):
     vus = {}
 
-    def fake_search_all(make, model, f=None, max_results=40, sources=None, stats=None, max_age_days=None):
+    def fake_search_all(make, model, f=None, max_results=40, sources=None, stats=None, max_age_days=None, **kw):
         vus["sources"] = sources
         return [], {}
 
@@ -139,3 +139,39 @@ def test_search_marche_france(monkeypatch):
     r = client.post("/search", json={"make": "Renault", "model": "Clio", "market": "fr"})
     assert r.status_code == 200
     assert vus["sources"] == ["leboncoin", "lacentrale", "autoscout24_fr"]
+
+
+def test_recherche_en_tache_de_fond(monkeypatch):
+    import time as _t
+    from verdict_core.market_types import Candidate
+
+    def fake_search_all(make, model, f=None, max_results=40, sources=None, stats=None,
+                        max_age_days=None, on_progress=None, run_timeout=None, **kw):
+        assert run_timeout == main.SITE_TIMEOUT_S
+        out = [Candidate(source="leboncoin", url="https://x/1", titre="Renault Clio IV", prix_eur=7000,
+                         km=90000, annee=2015, carburant="essence", puissance_kw=66)]
+        if on_progress:
+            on_progress("leboncoin", "termine", 1)
+            on_progress("lacentrale", "erreur", "site trop lent")
+        return out, {"lacentrale": "site trop lent"}
+
+    monkeypatch.setattr(main, "search_all", fake_search_all)
+    r = client.post("/search/start", json={"make": "Renault", "model": "Clio", "market": "fr"})
+    assert r.status_code == 200
+    jid = r.json()["job_id"]
+    assert r.json()["sources"] == ["leboncoin", "lacentrale", "autoscout24_fr"]
+    for _ in range(50):
+        st = client.get(f"/search/status/{jid}").json()
+        if st["state"] == "done":
+            break
+        _t.sleep(0.05)
+    assert st["state"] == "done"
+    assert st["progress"]["leboncoin"] == {"etat": "termine", "annonces": 1}
+    assert st["progress"]["lacentrale"]["etat"] == "erreur"
+    assert st["progress"]["autoscout24_fr"]["etat"] == "en_cours"   # n'a rien signale
+    assert st["result"]["count"] == 1 and st["result"]["errors"] == {"lacentrale": "site trop lent"}
+
+
+def test_recherche_inconnue_404():
+    r = client.get("/search/status/inexistante")
+    assert r.status_code == 404 and "redemarre" in r.json()["detail"]

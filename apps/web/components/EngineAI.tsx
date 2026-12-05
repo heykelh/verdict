@@ -5,7 +5,7 @@
 // L'IA identifie et explique ; elle ne change aucune note /20.
 import { useEffect, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+import { API } from "@/lib/server";
 
 export type EngineAIInput = {
   make: string;
@@ -70,6 +70,8 @@ export default function EngineAI({ input }: { input: EngineAIInput | null }) {
   const [data, setData] = useState<EngineAIResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Analyse IA non activée sur le serveur (pas de clé ANTHROPIC_API_KEY) : le bloc ne s'affiche pas.
+  const [off, setOff] = useState(false);
   const key = input ? JSON.stringify(input) : "";
 
   function run(force = false) {
@@ -84,6 +86,7 @@ export default function EngineAI({ input }: { input: EngineAIInput | null }) {
     })
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));
+        if (r.status === 503 || r.status === 404) { setOff(true); return null; }
         if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : `erreur ${r.status}`);
         return j as EngineAIResult;
       })
@@ -98,7 +101,7 @@ export default function EngineAI({ input }: { input: EngineAIInput | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  if (!input || !input.make || !input.model) return null;
+  if (off || !input || !input.make || !input.model) return null;
 
   const box: React.CSSProperties = {
     background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 16, padding: "18px 20px", marginTop: 18,

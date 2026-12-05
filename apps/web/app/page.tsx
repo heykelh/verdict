@@ -7,7 +7,8 @@ import Report, { type MarketState } from "@/components/Report";
 import { marketOf } from "@/lib/markets";
 
 const BRAND = "AutoVerdict";
-const API = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+import { API, ensureServer, markServerOk, useServerStatus } from "@/lib/server";
+import ServerStatus from "@/components/ServerStatus";
 
 // Photos Unsplash (licence gratuite) de Porsche Taycan, servies en petite taille.
 const CARS = [
@@ -38,7 +39,7 @@ function explainError(status: number | null, detail: string, raw: string): Analy
   }
   if (status === null) {
     return { title: "Serveur d'analyse injoignable", raw,
-      explain: "Le navigateur n'a pas pu joindre le serveur. Il se met en veille quand personne ne l'utilise (30 à 60 secondes pour redémarrer), il peut être hors ligne, ou ce site n'est pas autorisé à l'appeler (CORS). Réessayez dans un instant ; si ça persiste, ouvrez le message complet." };
+      explain: "Le navigateur n'a pas pu joindre le serveur alors qu'il venait de répondre : connexion coupée, serveur redémarré pendant l'analyse, ou ce site n'est pas autorisé à l'appeler (CORS). Réessayez ; si ça persiste, ouvrez le message complet." };
   }
   if (status === 400) return { title: "Lien non reconnu", raw, explain: "Sont prises en charge les annonces Leboncoin, La Centrale et AutoScout24 (France), ainsi que mobile.de, AutoScout24 et Kleinanzeigen (Allemagne). Vérifiez que vous avez copié l'adresse complète de l'annonce." };
   if (status === 404) return { title: "Annonce introuvable", raw, explain: "La page de l'annonce n'a pas pu être lue : elle a peut-être été supprimée ou vendue, ou le site a changé sa présentation." };
@@ -333,6 +334,8 @@ function UrlForm({ url, setUrl, onSubmit, loading, inputRef, showExample }: {
 
 export default function Home() {
   const [url, setUrl] = useState("");
+  // Réveil du serveur d'analyse dès l'ouverture de la page : le visiteur colle son lien pendant ce temps.
+  const [server, recheckServer, setServer] = useServerStatus();
   const [c, setC] = useState<Candidate | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<AnalysisError | null>(null);
@@ -365,6 +368,7 @@ export default function Home() {
   // Prix de marché : recherche d'annonces comparables, lancée dès que l'annonce est lue.
   async function estimateMarket(cand: Candidate) {
     setMarket({ state: "loading" });
+    await ensureServer();
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 120000);
     try {
@@ -432,6 +436,14 @@ export default function Home() {
     setLoading(true); setErr(null); setC(null); setMarket(undefined);
     const endpoint = `${API}/evaluate-url`;
     const stamp = new Date().toISOString();
+    // Serveur réveillé d'abord (Render gratuit dort après 15 minutes sans requête).
+    if (!(await ensureServer(setServer))) {
+      setErr({ title: "Serveur d'analyse injoignable",
+        explain: "Le serveur ne répond pas depuis 2 minutes. Il est peut-être en maintenance : réessayez dans quelques minutes.",
+        raw: `${stamp}\nGET ${API}/health\nPas de réponse pendant 2 minutes.` });
+      setLoading(false);
+      return;
+    }
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 150000);
     try {
@@ -453,6 +465,7 @@ export default function Home() {
         return;
       }
       const cand = data.candidate || (data as unknown as Candidate);
+      markServerOk();
       setC(cand);
       void estimateMarket(cand);
     } catch (ex: unknown) {
@@ -495,8 +508,9 @@ export default function Home() {
               <h1 className="lc-h1">Le verdict<br />sur une voiture,<br />avant de l'acheter.</h1>
               <p className="lc-lead">Collez le lien d'une annonce française ou allemande. On identifie le moteur, on note la mécanique, le prix et les risques, et on calcule le coût réel une fois la voiture en France.</p>
               <UrlForm url={url} setUrl={setUrl} onSubmit={analyse} loading={loading} inputRef={inputRef} showExample />
+              {server !== "pret" && server !== "verif" && <ServerStatus state={server} onRetry={recheckServer} />}
               {loading
-                ? <p className="lc-status mono" aria-live="polite">lecture de l'annonce, puis calcul du bilan<i /></p>
+                ? <p className="lc-status mono" aria-live="polite">{server === "reveil" ? "réveil du serveur d'analyse (jusqu'à 1 minute)" : "lecture de l'annonce, puis calcul du bilan"}<i /></p>
                 : <p className="lc-small">Gratuit, sans inscription. Fonctionne avec Leboncoin, La Centrale, AutoScout24, mobile.de et Kleinanzeigen.</p>}
               {err && <ErrorBox err={err} />}
             </div>

@@ -111,3 +111,11 @@ def guess_make_model(title: str | None) -> tuple[str | None, str | None]:
     if model in ("grand", "new") and len(words) > 1:
         model = f"{model} {words[1]}"
     return make, model.upper() if len(model) <= 3 else model.title()
+
+
+def clean_site_model(model: str | None) -> str | None:
+    """Modele tel que range par un site, ramene a un nom cherchable :
+    « Weitere Golf » -> « Golf », « 3er Reihe » -> « 3er », « Weitere A-Klasse » -> « A-Klasse »."""
+    t = re.sub(r"\b(?:weitere|andere|sonstige|reihe|serie)\b", " ", str(model or ""), flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -")
+    return t or None

@@ -224,6 +224,7 @@ def norm_fuel(raw) -> str | None:
 
 # Indices de carburant dans un titre ou un lien d'annonce, quand le site ne le donne pas.
 _FUEL_HINTS = [
+    ("gpl", r"\b(?:eco-?g|gpl|lpg|autogas|bifuel|bi-fuel)\b"),
     ("hybride", r"\b(?:hybrid|hybride|e-tech|hev|phev|mhev|plug-in)\b|electric-gasoline|electric-diesel"),
     ("electrique", r"\b(?:electrique|elektro|electric|ev|e-208|e-2008|e-3008|e-c4|zoe|kwh)\b"),
     ("diesel", r"\b(?:diesel|dci|blue ?dci|hdi|bluehdi|e-hdi|tdi|cdi|crdi|multijet|jtd|tdci|ecoblue|d4d|\d{3}d)\b"),
@@ -608,6 +609,9 @@ def _payload(source, make, model, f: dict, max_results):
         if f.get("km_max"): p["mileageMax"] = f["km_max"]
         if f.get("days_max"):
             p["postedWithinDays"] = f["days_max"]
+        if f.get("kw_min") or f.get("kw_max"):
+            # Puissance en kW filtree par mobile.de lui-meme (parametre de recherche « pw=min:max »).
+            p["searchParams"] = f"pw={f.get('kw_min') or ''}:{f.get('kw_max') or ''}"
         return p
     if source in ("autoscout24", "autoscout24_fr"):
         # AutoScout24 : Allemagne (D) ou France (F), occasions, les plus recentes d'abord
@@ -620,6 +624,11 @@ def _payload(source, make, model, f: dict, max_results):
         if f.get("year_min"): p["minYear"] = f["year_min"]
         if f.get("year_max"): p["maxYear"] = f["year_max"]
         if f.get("km_max"): p["maxMileage"] = f["km_max"]
+        fts = f.get("fuel_types") or []
+        as24_fuel = {"essence": "gasoline", "diesel": "diesel", "electrique": "electric",
+                     "hybride": "hybrid", "gpl": "lpg", "gnv": "cng"}
+        if len(fts) == 1 and fts[0] in as24_fuel:
+            p["fuelType"] = as24_fuel[fts[0]]
         return p
     if source == "leboncoin":
         # Leboncoin : marque en majuscules, modele au format « MARQUE_Modele » ; toute la France,
@@ -644,10 +653,15 @@ def _payload(source, make, model, f: dict, max_results):
         if f.get("year_max"): p["yearMax"] = f["year_max"]
         if f.get("km_min"): p["mileageMin"] = f["km_min"]
         if f.get("km_max"): p["mileageMax"] = f["km_max"]
+        # GPL : pas de valeur sure pour le filtre du site, le tri se fait apres lecture.
         en = {"diesel": ["DIESEL"], "essence": ["ESSENCE"], "electrique": ["ELECTRIC"],
-              "hybride": ["HYBRID", "PLUGIN_HYBRID"], "gpl": ["LPG"]}
-        if f.get("fuel_types"):
-            p["energies"] = [e for ft in f["fuel_types"] for e in en.get(ft, [])]
+              "hybride": ["HYBRID", "PLUGIN_HYBRID"]}
+        if f.get("fuel_types") and all(ft in en for ft in f["fuel_types"]):
+            p["energies"] = [e for ft in f["fuel_types"] for e in en[ft]]
+        if f.get("kw_min"):
+            p["powerDINMin"] = int(f["kw_min"] / 0.7355)
+        if f.get("kw_max"):
+            p["powerDINMax"] = int(f["kw_max"] / 0.7355) + 1
         return p
     # Kleinanzeigen : on ouvre la page de resultats filtree du site (marque, modele, prix, annee, km),
     # puis chaque annonce trouvee, avec notre propre extraction (Cheerio Scraper).
@@ -759,8 +773,9 @@ def fetch_ad(source: str, url: str) -> list[dict]:
     ok = same_ad(source, url, items)
     if items and not ok:
         autre = items[0].get("url") or "?"
-        raise RuntimeError(f"le site a renvoye une autre annonce ({autre}) que celle demandee ; "
-                           "analyse arretee pour ne pas noter la mauvaise voiture")
+        raise RuntimeError(f"le site a renvoye une autre annonce ({autre}) que celle demandee "
+                           "(l'annonce a peut-etre ete retiree ou vendue) ; analyse arretee pour ne pas "
+                           "noter la mauvaise voiture")
     return ok
 
 

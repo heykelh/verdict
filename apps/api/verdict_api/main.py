@@ -25,7 +25,7 @@ from verdict_core.engine.ranking import rank_candidates
 from verdict_core.market_types import Candidate, SearchCriteria
 from verdict_core.reference import load_malus
 from verdict_core.repository import FileEvaluationRepository
-from verdict_core.vehicle_names import guess_make_model
+from verdict_core.vehicle_names import clean_site_model, guess_make_model
 
 from .engine_ai import router as engine_ai_router
 from .schemas import (
@@ -258,6 +258,9 @@ def market_value(req: dict):
     if not (make and model):
         gm, gmod = guess_make_model(req.get("titre"))
         make, model = make or gm, model or gmod
+    if make and not model and req.get("modele_site"):
+        # Modele tel que range par le site (Kleinanzeigen : « Weitere Golf », « 3er Reihe »).
+        model = clean_site_model(req.get("modele_site"))
     if not (make and model):
         raise HTTPException(status_code=422, detail="Marque ou modele non reconnus dans le titre de l'annonce.")
 
@@ -266,6 +269,11 @@ def market_value(req: dict):
     carbu = norm_fuel(req.get("carburant"))
     if carbu:
         f["fuel_types"] = [carbu]
+    kw = int(req["puissance_kw"]) if req.get("puissance_kw") else None
+    if kw and carbu not in ("hybride", "electrique"):
+        # Puissance proche des la recherche (+/- 35 %) sur les sites qui la filtrent (mobile.de,
+        # La Centrale) : plus de vrais comparables pour les versions rares (RS, GTI...).
+        f["kw_min"], f["kw_max"] = int(kw * 0.65), int(kw * 1.35) + 1
     marche = req.get("marche")
     if marche not in _MARKET_SOURCES:
         marche = market_of(_source_from_url(req.get("url") or "") or req.get("source"))
@@ -275,7 +283,7 @@ def market_value(req: dict):
     target = Candidate(
         source="cible", url=req.get("url"), titre=req.get("titre"), prix_eur=prix or 1.0,
         km=km, annee=annee, carburant=carbu,
-        puissance_kw=int(req["puissance_kw"]) if req.get("puissance_kw") else None,
+        puissance_kw=kw,
     )
     v = estimate_value(target, comps)
     base = {"marque": make, "modele": model, "lues": len(comps), "errors": errors, "marche": marche,

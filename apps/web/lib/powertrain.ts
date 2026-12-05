@@ -30,7 +30,7 @@ export const CONFIANCE_LABEL: Record<Confiance, string> = {
   probable: "Probable",
 };
 
-type Fuel = "essence" | "diesel" | "hybride" | "electrique";
+type Fuel = "essence" | "diesel" | "hybride" | "electrique" | "gpl";
 
 interface Rule {
   make: RegExp;
@@ -93,6 +93,9 @@ const RULES: Rule[] = [
     label: "0.9 TCe 90 (H4Bt)", why: "Essence de 90 ch sur une Dacia de cette période : seul le 0.9 TCe 3 cylindres turbo." },
   { make: /dacia/, fuel: "essence", years: [2020, NOW], kw: [66, 82], ids: ["tce10"],
     label: "1.0 TCe 90 / 100 / 110 (H4D)", why: "Essence de 90 à 110 ch chez Dacia depuis 2020 : 1.0 TCe H4D (ou ECO-G GPL)." },
+  { make: /dacia|renault/, fuel: "gpl", years: [2019, NOW], kw: [66, 76], ids: ["tce10"], seul: true,
+    label: "1.0 TCe ECO-G 100 (bicarburation essence-GPL, H4D)",
+    why: "GPL d'usine chez Dacia ou Renault depuis 2019, 100 ch : 1.0 TCe H4D bicarburation (ECO-G)." },
   { make: /renault|nissan/, fuel: "diesel", years: [2011, NOW], kw: [94, 120], ids: ["r9m"],
     label: "1.6 dCi 130 / 160 (R9M)", why: "Diesel de 130 à 160 ch chez Renault-Nissan : 1.6 dCi R9M (pas le 1.5 dCi, limité à 115 ch)." },
   { make: /renault|dacia|nissan/, fuel: "diesel", years: [2001, NOW], kw: [48, 88], ids: ["dci15"],
@@ -102,7 +105,10 @@ const RULES: Rule[] = [
   { make: /mercedes/, model: mb("a|b|cla|gla", "180|200|160", "(?!\\s?(?:d|cdi)\\b)"), fuel: "essence", years: [2012, 2018], ids: ["m270"], seul: true,
     label: "1.6 turbo M270 (122 ch pour un 180, 156 ch pour un 200)",
     why: "Essence avant la génération 2018 : les 160, 180 et 200 essence des Classe A, B, CLA et GLA utilisent le 1.6 turbo M270." },
-  { make: /mercedes/, model: mb("a|b|cla|gla", "180|200|160", "(?!\\s?(?:d|cdi)\\b)"), fuel: "essence", years: [2018, NOW], ids: ["tce13"], seul: true,
+  { make: /mercedes/, model: mb("a|b|cla|gla", "250", "\\s?e"), fuel: ["hybride", "essence"], years: [2019, NOW], ids: ["tce13"], seul: true,
+    label: "1.33 turbo M282 + moteur électrique (hybride rechargeable 250 e)",
+    why: "Un 250 e (Classe A, B, CLA, GLA depuis 2019) est un hybride rechargeable : 1.33 turbo M282 de 160 ch associé à un moteur électrique, 218 ch cumulés." },
+  { make: /mercedes/, model: mb("a|b|cla|gla", "180|200|160", "(?!\\s?(?:d|cdi)\\b)"), fuel: ["essence", "hybride"], years: [2018, NOW], ids: ["tce13"], seul: true,
     label: "1.33 turbo M282 (136 ch pour un 180, 163 ch pour un 200)",
     why: "Essence depuis la génération 2018 : le 1.33 turbo M282, codéveloppé avec Renault-Nissan (base du 1.3 TCe H5H)." },
   { make: /mercedes/, model: mb("a|b|cla|gla|citan", "160|180|109|111", "\\s?(?:d|cdi)"), years: [2012, NOW], ids: ["dci15"], seul: true,
@@ -114,9 +120,11 @@ const RULES: Rule[] = [
     label: "2.0 diesel OM654", why: "Un 200 d, 220 d ou 300 d Mercedes depuis 2018 utilise le 2.0 OM654, plus moderne." },
 
   // --- BMW ---
-  { make: /bmw/, model: /\b\d{3}d\b|[sx]drive\s?\d{2}d|\b\d{2}d\b/, fuel: "diesel", years: [2007, 2014], ids: ["n47"],
+  { make: /bmw/, model: /\b[1-8]\d{2}\s?d?\b|\bx[1-6]\b/, fuel: "diesel", years: [1998, 2006], ids: [],
+    label: "Diesel 4 cylindres M47", why: "Diesel 4 cylindres BMW de 1998 à 2006 (318d, 320d, X3 2.0d…) : M47, prédécesseur du N47." },
+  { make: /bmw/, model: /\b[1-8]\d{2}\s?d?\b|[sx]drive\s?\d{2}d|\b\d{2}d\b|\bx[1-6]\b/, fuel: "diesel", years: [2007, 2014], ids: ["n47"],
     label: "Diesel 4 cylindres N47", why: "Diesel 4 cylindres BMW de 2007 à 2014 : N47 (chaîne côté boîte)." },
-  { make: /bmw/, model: /\b\d{3}d\b|[sx]drive\s?\d{2}d|\b\d{2}d\b/, fuel: "diesel", years: [2015, NOW], ids: ["b47"],
+  { make: /bmw/, model: /\b[1-8]\d{2}\s?d?\b|[sx]drive\s?\d{2}d|\b\d{2}d\b|\bx[1-6]\b/, fuel: "diesel", years: [2015, NOW], ids: ["b47"],
     label: "Diesel 4 cylindres B47", why: "Diesel 4 cylindres BMW depuis 2015 : B47, qui remplace le N47." },
   { make: /bmw/, model: /\b\d{1}2[08]i\b|\b[sx]drive\s?(?:20|28)i\b|\b\d{3}i\b/, fuel: "essence", years: [2011, 2015], kw: [115, 180], ids: ["n20"],
     label: "Essence 2.0 turbo N20", why: "Essence BMW 4 cylindres de 2011 à 2015 (20i, 28i) : N20." },
@@ -128,6 +136,10 @@ const RULES: Rule[] = [
     label: "2.0 HDi / BlueHDi (DW10)", why: "Diesel de 136 à 180 ch chez Peugeot, Citroën ou DS : 2.0 DW10." },
   { make: /peugeot|citroen|ds|opel/, fuel: "diesel", years: [2018, NOW], kw: [55, 97], ids: ["bluehdi15"],
     label: "1.5 BlueHDi (DV5)", why: "Diesel de 75 à 130 ch chez Stellantis depuis 2018 : 1.5 BlueHDi DV5, qui remplace le 1.6." },
+  { make: /peugeot|citroen|ds|ford/, fuel: "diesel", years: [2001, 2015], kw: [48, 52], ids: [], seul: true,
+    label: "1.4 HDi 68 / 70 (DV4)", why: "Diesel de 68 à 70 ch chez PSA (et Ford 1.4 TDCi) de 2001 à 2015 : 1.4 HDi DV4, à 8 soupapes, réputé robuste." },
+  { make: /opel/, fuel: "diesel", years: [2004, 2019], kw: [55, 70], ids: ["multijet"],
+    label: "1.3 CDTI (base Fiat 1.3 MultiJet)", why: "Diesel de 75 à 95 ch chez Opel (Corsa, Meriva, Combo) : 1.3 CDTI, le 1.3 MultiJet de Fiat." },
   { make: /peugeot|citroen|ds/, fuel: "diesel", years: [2004, 2018], kw: [55, 90], ids: ["hdi", "bluehdi"],
     label: "1.6 HDi / e-HDi / BlueHDi (DV6)", why: "Diesel de 75 à 120 ch chez PSA jusqu'en 2018 : 1.6 DV6 (HDi, e-HDi puis BlueHDi depuis 2014)." },
   { make: /peugeot|citroen|ds|opel|fiat|jeep|alfa|lancia/, fuel: "hybride", years: [2023, NOW], kw: [70, 110], ids: ["puretech3"], seul: true,
@@ -143,8 +155,8 @@ const RULES: Rule[] = [
   // --- Groupe Volkswagen ---
   { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2017, NOW], kw: [95, 111], ids: ["tsi15"],
     label: "1.5 TSI evo (EA211 evo)", why: "Essence de 130 à 150 ch depuis 2017 dans le groupe VW : 1.5 TSI evo." },
-  { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2008, 2016], kw: [88, 118], ids: ["tsi14"],
-    label: "1.4 TSI", why: "Essence de 122 à 160 ch avant 2017 dans le groupe VW : 1.4 TSI." },
+  { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2008, 2019], kw: [88, 118], ids: ["tsi14"],
+    label: "1.4 TSI", why: "Essence de 122 à 160 ch de 2008 à 2019 dans le groupe VW : 1.4 TSI (EA111 jusqu'en 2013, puis EA211)." },
   { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2015, NOW], kw: [44, 85], ids: ["ea211"],
     label: "1.0 TSI / MPI 3 cylindres (EA211)", why: "Petit essence VW depuis 2015 : 3 cylindres 1.0 (TSI turbo ou MPI atmosphérique)." },
   { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2008, NOW], kw: [130, 235], ids: ["tsi20"],
@@ -176,6 +188,7 @@ function fuelOf(f: string | null | undefined): Fuel | null {
   const t = norm(f);
   if (!t) return null;
   if (/hybri/.test(t)) return "hybride";
+  if (/\bgpl\b|\blpg\b|eco-?g\b|autogas|bicarburation/.test(t)) return "gpl";
   if (/diesel|gazole|gasoil/.test(t)) return "diesel";
   if (/elec|elektro/.test(t)) return "electrique";
   if (/essence|benzin|petrol|gasoline|super|sp9/.test(t)) return "essence";

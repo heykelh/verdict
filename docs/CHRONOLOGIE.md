@@ -488,6 +488,28 @@ Variables d'environnement :
     créée à la racine du repo et poussée dans `cbcc4f2`, sur un repo public. Mesures : repo à repasser
     en privé, fichier retiré de l'historique (`git commit --amend` + `push --force-with-lease`),
     `/corpus*.zip` ajouté au `.gitignore`, archives à créer désormais dans Téléchargements.
+- Repo repassé en public par le propriétaire (Render ne redéploie pas un repo privé sans accès donné).
+- **Corpus complet** (France + Allemagne, 48 annonces, 6 sites) : 46 lues sur 48. Les 2 échecs sont
+  voulus ou externes : une annonce Leboncoin dont le site renvoie une autre annonce (sans doute retirée :
+  le garde-fou l'arrête) et une annonce mobile.de introuvable (404). Constats et corrections :
+  - **Moteur non identifié : 18 annonces sur 48**, ramenées à 8 (voitures anciennes ou rares). Règles
+    ajoutées ou corrigées : BMW diesel quand le titre dit « 320 d » (avec espace) ou seulement « 320 »
+    (M47 avant 2007, N47, B47) ; 1.4 TSI jusqu'en 2019 ; Dacia/Renault ECO-G 100 (GPL d'usine, 1.0 TCe) ;
+    1.4 HDi DV4 ; Opel 1.3 CDTI ; Mercedes A 250 e (hybride rechargeable) et A 180 hybride léger depuis 2023.
+  - **Carburant GPL** : « ECO-G », « BIO_ESSENCE_GPL » (La Centrale) reconnus.
+  - **Comparables trop peu nombreux** pour les électriques et hybrides allemands (1 ou 2 lus) : le
+    carburant n'était filtré à la source que sur La Centrale. Désormais AutoScout24 filtre le carburant
+    (`fuelType`), mobile.de (`searchParams` « pw=min:max ») et La Centrale (`powerDINMin/Max`) filtrent
+    la puissance à ± 35 %, pour trouver de vrais comparables aux versions rares (RS, GTI…).
+  - **Kleinanzeigen** : modèle rangé « Weitere Golf » / « Weitere A-Klasse » et titre sans la marque
+    (« Golf. 5. TÜV Neü ») : prix de marché impossible (422). Le modèle du site, nettoyé, sert maintenant
+    de secours (`modele_site`, `clean_site_model`).
+  - Message plus clair quand le site renvoie une autre annonce (annonce peut-être retirée ou vendue).
+  - Écarts extrêmes restants (BMW 320d de 307 000 km, E46, Golf 6, A 180 CDI) : voitures très
+    kilométrées ou anciennes, prix réellement dispersés ; à surveiller sur le prochain passage.
+  - Tests : 113 au vert.
+  - Prix de marché à réenregistrer : les recherches de comparables ont de nouveaux filtres (carburant,
+    puissance), donc de nouvelles clés dans le corpus.
 ---
 
 ## 5. Registre des décisions

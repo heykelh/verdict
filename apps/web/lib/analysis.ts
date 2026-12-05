@@ -12,6 +12,8 @@ export function marketValueBody(cand: Candidate) {
     marque: cand.marque || null, modele: fromKlein ? null : cand.modele || null, titre: cand.titre,
     annee: cand.annee, km: cand.km, carburant: cand.carburant, puissance_kw: cand.puissance_kw,
     prix_eur: cand.prix_eur, url: cand.url, marche: marketOf(cand.source),
+    // Modèle tel que rangé par le site, en secours si le titre ne permet pas de le reconnaître.
+    modele_site: cand.modele || null,
   };
 }
 

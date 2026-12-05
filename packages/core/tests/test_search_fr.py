@@ -212,3 +212,20 @@ def test_leboncoin_recherche_vide_reessayee(monkeypatch):
     monkeypatch.setattr(ss, "_post", fake_post)
     cands, _ = ss.search_all("Renault", "Clio", sources=["leboncoin"], max_age_days=None)
     assert len(appels) == 2 and len(cands) == 1
+
+
+def test_filtres_carburant_et_puissance_a_la_source():
+    f = {"fuel_types": ["electrique"], "kw_min": 65, "kw_max": 136}
+    assert ss._payload("autoscout24", "Opel", "Corsa", f, 20)["fuelType"] == "electric"
+    assert ss._payload("mobile_de", "BMW", "320", f, 20)["searchParams"] == "pw=65:136"
+    lc = ss._payload("lacentrale", "Renault", "Clio", {"fuel_types": ["gpl"], "kw_min": 65, "kw_max": 136}, 20)
+    assert "energies" not in lc and lc["powerDINMin"] == 88 and lc["powerDINMax"] == 185
+    assert ss.norm_fuel("BIO_ESSENCE_GPL") == "gpl" and ss.fuel_from_text("Dacia Sandero 1.0 ECO-G 100") == "gpl"
+
+
+def test_modele_du_site_nettoye():
+    from verdict_core.vehicle_names import clean_site_model
+    assert clean_site_model("Weitere Golf") == "Golf"
+    assert clean_site_model("Weitere A-Klasse") == "A-Klasse"
+    assert clean_site_model("3er Reihe") == "3er"
+    assert clean_site_model(None) is None

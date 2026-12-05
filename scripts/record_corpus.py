@@ -66,6 +66,7 @@ def market_value_body(c: dict) -> dict:
         "carburant": c.get("carburant"), "puissance_kw": c.get("puissance_kw"),
         "prix_eur": c.get("prix_eur"), "url": c.get("url"),
         "marche": "fr" if c.get("source") in MARKETS["fr"] else "de",
+        "modele_site": c.get("modele") or None,
     }
 
 

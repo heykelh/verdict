@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // Tout le site est protégé par un identifiant et un mot de passe administrateur (depuis le 06/11/2026) :
-// l'accueil AutoVerdict, /admin (DJOHN MARA GAMOS), les routes /admin/api/* et les fichiers publics.
+// l'accueil AutoVerdicts, /admin (DJOHN MARA GAMOS), les routes /admin/api/* et les fichiers publics.
 // Seuls les fichiers techniques de Next.js (scripts, styles, images optimisées) et l'icône restent libres,
 // sinon la page de connexion du navigateur ne peut pas s'afficher correctement.
 // Identifiants : variables Vercel BASIC_AUTH_USER et BASIC_AUTH_PASS.
@@ -21,7 +21,7 @@ const DENY = () =>
   new NextResponse("Authentification requise", {
     status: 401,
     headers: {
-      "WWW-Authenticate": 'Basic realm="AutoVerdict", charset="UTF-8"',
+      "WWW-Authenticate": 'Basic realm="AutoVerdicts", charset="UTF-8"',
       "X-Robots-Tag": "noindex, nofollow",
     },
   });

@@ -1,4 +1,4 @@
-# CHRONOLOGIE DU PROJET — AutoVerdict (ex-VERDICT / DJOHN MARA GAMOS)
+# CHRONOLOGIE DU PROJET — AutoVerdicts (ex-AutoVerdict, ex-VERDICT / DJOHN MARA GAMOS)
 
 > Journal complet du projet, depuis le premier commit. À chaque session, on ajoute une entrée datée
 > (section 4) : ce qui a été fait, les décisions, les difficultés, ce qui reste. Chaque problème va
@@ -35,6 +35,7 @@ Pas de donnée inventée : on affiche « données insuffisantes » ou « non com
 | 27/10/2026 | **AutoVerdict** | Nom public du produit d'analyse de lien. DJOHN MARA GAMOS reste le nom de l'outil admin |
 | 01/11/2026 | Domaine | autoverdict.com déjà pris ; .com libres vérifiés : leverdictauto.com, getautoverdict.com, monverdictauto.com, verdictvo.com, verdictoccasion.com, autolucide.com, voituresur20.com |
 | 02/11/2026 | **autoverdicts.com** + **autoverdicts.fr** | Achetés chez OVH. Branchement sur Vercel en cours |
+| 05/12/2026 | **AutoVerdicts** | Nom du site aligné sur le domaine (www.autoverdicts.fr) ; le nom de code reste VERDICT |
 
 ---
 
@@ -526,6 +527,40 @@ Variables d'environnement :
     de 1989 (-52 %, voiture de collection), Golf 6, E46, Corsa CDTI de 340 000 km : voitures très
     kilométrées ou anciennes, prix réellement dispersés ; pas de correction, écart affiché tel quel.
   - Tests : 114 au vert.
+- **Quatrième passage** (`f4d8203`) : le filtre de carburant de mobile.de est vérifié (20 diesels sur 20,
+  20 électriques sur 20, 20 hybrides sur 20). Mais le changement de clé a fait racheter les recherches de
+  départ allemandes et tirer 8 nouvelles annonces par site allemand : **dépense Apify bien au-delà de
+  l'estimation**. Décision : plus d'enregistrement ; tout se vérifie désormais par le banc, gratuit.
+  Corpus final : 78 annonces sur 6 sites.
+
+### 05/12/2026 (soir) — Journal des incidents, relecture du bilan, AutoVerdicts
+- **Journal des incidents** (`verdict_api/incidents.py`) : chaque analyse ratée est notée (lien non
+  reconnu, annonce illisible, autre annonce renvoyée, annonce incomplète, prix de marché impossible ou
+  sans comparables, serveur injoignable ou plantage du bilan vus par le navigateur). Stockage persistant
+  dans un stockage clé-valeur Apify (`verdict-incidents`, un enregistrement par jour, 500 au plus), car
+  le disque et la mémoire de Render gratuit sont effacés à chaque mise en veille ; copie en mémoire et
+  ligne `INCIDENT` dans les logs Render. Jamais d'écriture depuis les tests, le banc ou l'enregistrement.
+- Côté site : `lib/incident.ts` + route serveur `/api/incident` (même origine, transmet à l'API avec le
+  jeton admin, trace aussi dans les logs Vercel) ; `components/ReportBoundary.tsx` affiche un message
+  clair au lieu d'une page blanche si le bilan plante, et le signale. Page **`/admin/incidents`** :
+  liste filtrable par type, comptes par site, lien vers l'annonce.
+- Variables : `VERDICT_ADMIN_TOKEN` (Render) et `ADMIN_API_TOKEN` (Vercel), même valeur secrète.
+- **Plafond de dépense dans `record_corpus.py`** : `--max-appels` (40 par défaut), compteur affiché,
+  arrêt propre au-delà.
+- **Relecture du bilan avec les yeux du client** (bilans générés en rejeu sur le corpus) — corrigé :
+  - photo d'annonce indisponible : plus de texte de remplacement affiché dans un cadre vide ;
+  - prix très inférieur au marché (≤ -40 %) : affiché en rouge « prix anormalement bas, méfiance », note
+    Prix qualifiée « Prix suspect » (et non plus « Dans le marché ») ;
+  - kilométrage « très bas » sur une voiture de 29 ans à 6 900 km/an : seuil abaissé à 3 500 km/an
+    au-delà de 15 ans ; preuves à demander adaptées à la France (PV de contrôle technique, Histovec) ;
+  - annonce retirée (le site renvoie une autre annonce) : message « Annonce introuvable ou retirée »
+    au lieu de « Récupération impossible » ;
+  - critères du prix de marché accentués (« de 2016 à 2020, jusqu'à … km ») ;
+  - **BMW 320i de 2018 annoncée « N20 (2011-2017) »** : un mot-clé du titre ne l'emporte plus sur
+    l'année ; hors production du moteur, la déduction année + puissance décide (B38/B48).
+- **Renommage AutoVerdicts** (domaine autoverdicts.fr) : titre, métadonnées, accueil, rapport PDF, FAQ ;
+  description du site mise à jour (sites français et allemands).
+- Tests : 115 au vert ; banc rejoué sur les 78 annonces, sans régression.
 ---
 
 ## 5. Registre des décisions
@@ -570,6 +605,8 @@ Variables d'environnement :
 | 05/12 | Corpus gardé hors Git | Contient des données réelles de vendeurs |
 | 05/12 | Toute annonce lue doit avoir l'identifiant du lien demandé, sinon l'analyse s'arrête | Ne jamais noter la mauvaise voiture |
 | 05/12 | Pas d'estimation de prix plutôt qu'une estimation sur des voitures différentes | Un prix faux est pire qu'une absence de prix pour le client |
+| 05/12 | Journal des incidents stocké chez Apify (clé-valeur) | Persistant malgré la mise en veille de Render, sans nouveau compte ni service |
+| 05/12 | Nom public : AutoVerdicts | Aligné sur le nom de domaine |
 | 05/12 | Pas de « ping » extérieur pour empêcher la veille Render | Render le considère comme un abus de l'offre gratuite ; la vraie solution est l'instance Starter (7 $/mois) |
 
 ---

@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "AutoVerdict, le verdict sur une voiture avant de l'acheter",
+  metadataBase: new URL("https://www.autoverdicts.fr"),
+  title: "AutoVerdicts, le verdict sur une voiture avant de l'acheter",
   description:
-    "Collez le lien d'une annonce allemande : bilan noté sur 20, coût réel une fois en France, Crit'Air, défauts connus du moteur et questions à poser au vendeur.",
-  applicationName: "AutoVerdict",
+    "Collez le lien d'une annonce Leboncoin, La Centrale, AutoScout24, mobile.de ou Kleinanzeigen : bilan noté sur 20, moteur identifié et ses défauts connus, prix du marché, coût réel en France et questions à poser au vendeur.",
+  applicationName: "AutoVerdicts",
   openGraph: {
-    title: "AutoVerdict",
+    title: "AutoVerdicts",
     description: "Le verdict sur une voiture d'occasion, avant de l'acheter.",
-    siteName: "AutoVerdict",
+    siteName: "AutoVerdicts",
     locale: "fr_FR",
     type: "website",
   },

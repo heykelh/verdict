@@ -249,7 +249,11 @@ export function identifyEngine(c: Car, codeMoteur?: string | null, makeFallback?
 
   // 2) Mots-clés précis du titre.
   const byTitle = matchEngines(title, year);
-  const precise = byTitle.filter((e) => !GENERIC.has(e.id));
+  // Mot-clé du titre (« 320i ») mais année hors de la production stricte du moteur (BMW 320i de
+  // 2018 : plus un N20 mais un B48) : les règles année + puissance décident.
+  const enProd = (e: EngineNote) => !year || !e.production
+    || (year >= e.production[0] && (e.production[1] === null || year <= e.production[1]));
+  const precise = byTitle.filter((e) => !GENERIC.has(e.id) && enProd(e));
 
   // 3) Déduction par règles.
   const fits = RULES.filter((r) => {

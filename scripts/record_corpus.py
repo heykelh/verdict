@@ -106,6 +106,8 @@ def main() -> int:
     ap.add_argument("--sans-recherche", action="store_true", help="seulement les liens du fichier --liens")
     ap.add_argument("--dry-run", action="store_true", help="affiche le plan et l'estimation, sans rien depenser")
     ap.add_argument("--oui", action="store_true", help="ne pas demander de confirmation")
+    ap.add_argument("--max-appels", type=int, default=40,
+                    help="arret automatique apres ce nombre d'appels payants a Apify (defaut 40)")
     a = ap.parse_args()
 
     if not settings.apify_token and not a.dry_run:
@@ -144,6 +146,23 @@ def main() -> int:
         print("Annule.")
         return 0
 
+    # Plafond de depense : chaque vrai appel a Apify est compte ; au-dela de --max-appels, le script
+    # s'arrete proprement (ce qui est deja enregistre reste acquis).
+    import verdict_core.adapters.scrapers.search_sources as ss
+    vrai_post = ss._post
+    compteur = {"n": 0}
+
+    class PlafondAtteint(Exception):
+        pass
+
+    def post_compte(*args, **kwargs):
+        if compteur["n"] >= a.max_appels:
+            raise PlafondAtteint(f"plafond de {a.max_appels} appels Apify atteint")
+        compteur["n"] += 1
+        print(f"    (appel Apify n°{compteur['n']}/{a.max_appels})")
+        return vrai_post(*args, **kwargs)
+
+    ss._post = post_compte
     client = TestClient(app)
     journal = []
     t0 = time.time()
@@ -194,6 +213,8 @@ def main() -> int:
         else:
             print(f"    prix de marche : {mv.json().get('estimate')} ({mv.json().get('n')} comparables)")
 
+    if compteur["n"] >= a.max_appels:
+        print(f"\nArret : plafond de {a.max_appels} appels Apify atteint. Relancez avec --max-appels pour continuer.")
     out = Path(os.environ["VERDICT_FIXTURES_DIR"]) / "journal_enregistrement.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(journal, ensure_ascii=False, indent=1), encoding="utf-8")

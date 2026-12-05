@@ -1,4 +1,4 @@
-// Banc d'essai de l'analyse de liens (AutoVerdict).
+// Banc d'essai de l'analyse de liens (AutoVerdicts).
 //
 // Rejoue, pour chaque annonce du corpus, EXACTEMENT le parcours du site :
 //   /evaluate-url  ->  /market-value  ->  fusion du prix de marché  ->  bilan /20  ->  rendu du bilan.

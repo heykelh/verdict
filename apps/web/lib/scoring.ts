@@ -199,6 +199,11 @@ export function bilan(c: Candidate): Bilan {
 
   const notes = [meca, annonce, vendeur, prix, revente, historique, securite];
   notes.forEach((n) => { n.verdict = n.value === null ? "Données insuffisantes" : word(n.key, n.value); });
+  // Prix très inférieur au marché : « Suspect » plutôt que « Dans le marché ».
+  if (c.ecart_marche_pct !== null && c.ecart_marche_pct !== undefined && c.ecart_marche_pct <= -40) {
+    const np = notes.find((n) => n.key === "prix");
+    if (np) np.verdict = "Prix suspect";
+  }
 
   // Note globale : moyenne pondérée des seules notes évaluées.
   let num = 0, den = 0;

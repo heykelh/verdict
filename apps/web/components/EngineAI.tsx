@@ -1,5 +1,5 @@
 "use client";
-// Analyse IA de la motorisation (couche 2), affichée dans le rapport AutoVerdict.
+// Analyse IA de la motorisation (couche 2), affichée dans le rapport AutoVerdicts.
 // Appelle /engine-ai sur l'API (clé Anthropic côté serveur uniquement), qui cherche sur des
 // sites de fiches techniques (auto-data, fiches-auto, L'argus...) et renvoie un JSON sourcé.
 // L'IA identifie et explique ; elle ne change aucune note /20.

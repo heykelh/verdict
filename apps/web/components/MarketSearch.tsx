@@ -355,15 +355,22 @@ function CandCard({ c, rank, fallback, market }: { c: Candidate; rank: number; f
   );
 }
 
-function Onglets({ market }: { market: Market }) {
+const ONGLETS: { id: Market | "incidents"; href: string; label: string }[] = [
+  { id: "de", href: PAYS.de.href, label: PAYS.de.onglet },
+  { id: "fr", href: PAYS.fr.href, label: PAYS.fr.onglet },
+  { id: "incidents", href: "/admin/incidents", label: "Incidents" },
+];
+
+/** Onglets de l'admin : marchés et journal des incidents. */
+export function Onglets({ market }: { market: Market | "incidents" }) {
   return (
-    <nav style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }} aria-label="Marches">
-      {(Object.keys(PAYS) as Market[]).map((m) => (
-        <Link key={m} href={PAYS[m].href} aria-current={m === market ? "page" : undefined} style={{
+    <nav style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }} aria-label="Admin">
+      {ONGLETS.map((o) => (
+        <Link key={o.id} href={o.href} aria-current={o.id === market ? "page" : undefined} style={{
           fontFamily: '"Anton", sans-serif', fontSize: 13, letterSpacing: 0.8, textTransform: "uppercase", textDecoration: "none",
           padding: "6px 14px", border: `2px solid ${GOLD}`, borderRadius: 3,
-          background: m === market ? GOLD : "transparent", color: m === market ? INK : GOLD,
-        }}>{PAYS[m].onglet}</Link>
+          background: o.id === market ? GOLD : "transparent", color: o.id === market ? INK : GOLD,
+        }}>{o.label}</Link>
       ))}
     </nav>
   );

@@ -243,7 +243,7 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
     if (!w) { window.print(); return; }
     const titre = (c.titre || "vehicule").replace(/[<>&"]/g, "");
     w.document.open();
-    w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport AutoVerdict - ${titre}</title>`
+    w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport AutoVerdicts - ${titre}</title>`
       + `<meta name="viewport" content="width=device-width,initial-scale=1"><style>${CSS}${PRINT_CSS}</style></head>`
       + `<body>${node.outerHTML}</body></html>`);
     w.document.close();
@@ -272,7 +272,7 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
       </div>
 
       <div className="rp-printonly" style={{ marginBottom: 18, paddingBottom: 10, borderBottom: "1px solid var(--line)" }}>
-        <strong style={{ fontSize: 16 }}>Rapport AutoVerdict</strong> · édité le {today}
+        <strong style={{ fontSize: 16 }}>Rapport AutoVerdicts</strong> · édité le {today}
         {c.url && <div style={{ color: "var(--fog)", fontSize: 11, wordBreak: "break-all" }}>Annonce : {c.url}</div>}
       </div>
 
@@ -287,7 +287,10 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
             <div className="rp-price">{eur(c.prix_eur)}</div>
           </div>
         </div>
-        {c.image && <img className="rp-photo" src={c.image} alt={c.titre || "Photo du véhicule"} />}
+        {c.image && (
+          <img className="rp-photo" src={c.image} alt="" referrerPolicy="no-referrer"
+            onError={(e) => { e.currentTarget.style.display = "none"; }} />
+        )}
       </div>
 
       <h3 className="rp-h">Notes détaillées</h3>
@@ -340,8 +343,10 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
           {c.prix_marche_estime_eur
             ? <><b>{eur(c.prix_marche_estime_eur)}</b>
                 {c.ecart_marche_pct !== null && c.ecart_marche_pct !== undefined && (
-                  <span style={{ color: c.ecart_marche_pct <= 0 ? "var(--good)" : "var(--mid)", fontWeight: 600, marginLeft: 10 }}>
-                    {c.ecart_marche_pct <= 0 ? `annonce ${Math.abs(Math.round(c.ecart_marche_pct))} % moins chère` : `annonce ${Math.round(c.ecart_marche_pct)} % plus chère`}
+                  <span style={{ color: c.ecart_marche_pct <= -40 ? "var(--low)" : c.ecart_marche_pct <= 0 ? "var(--good)" : "var(--mid)", fontWeight: 600, marginLeft: 10 }}>
+                    {c.ecart_marche_pct <= -40
+                      ? `annonce ${Math.abs(Math.round(c.ecart_marche_pct))} % moins chère : prix anormalement bas, méfiance (arnaque ou défaut caché)`
+                      : c.ecart_marche_pct <= 0 ? `annonce ${Math.abs(Math.round(c.ecart_marche_pct))} % moins chère` : `annonce ${Math.round(c.ecart_marche_pct)} % plus chère`}
                   </span>
                 )}</>
             : market?.state === "loading"

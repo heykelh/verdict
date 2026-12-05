@@ -6,9 +6,11 @@ import { enrichPrice, type PriceRef } from "@/lib/reference";
 import Report, { type MarketState } from "@/components/Report";
 import { marketValueBody, mergeMarket } from "@/lib/analysis";
 
-const BRAND = "AutoVerdict";
+const BRAND = "AutoVerdicts";
 import { API, ensureServer, markServerOk, useServerStatus } from "@/lib/server";
 import ServerStatus from "@/components/ServerStatus";
+import ReportBoundary from "@/components/ReportBoundary";
+import { reportIncident } from "@/lib/incident";
 
 // Photos Unsplash (licence gratuite) de Porsche Taycan, servies en petite taille.
 const CARS = [
@@ -42,6 +44,8 @@ function explainError(status: number | null, detail: string, raw: string): Analy
       explain: "Le navigateur n'a pas pu joindre le serveur alors qu'il venait de répondre : connexion coupée, serveur redémarré pendant l'analyse, ou ce site n'est pas autorisé à l'appeler (CORS). Réessayez ; si ça persiste, ouvrez le message complet." };
   }
   if (status === 400) return { title: "Lien non reconnu", raw, explain: "Sont prises en charge les annonces Leboncoin, La Centrale et AutoScout24 (France), ainsi que mobile.de, AutoScout24 et Kleinanzeigen (Allemagne). Vérifiez que vous avez copié l'adresse complète de l'annonce." };
+  if (/autre annonce|retir[ée]e ou vendue/.test(d)) return { title: "Annonce introuvable ou retirée", raw,
+    explain: "Le site ne propose plus cette annonce : elle a sans doute été vendue ou retirée par le vendeur. Vérifiez le lien en l'ouvrant dans votre navigateur ; si l'annonce est bien en ligne, réessayez dans quelques minutes." };
   if (status === 404) return { title: "Annonce introuvable", raw, explain: "La page de l'annonce n'a pas pu être lue : elle a peut-être été supprimée ou vendue, ou le site a changé sa présentation." };
   if (status === 422) return { title: "Annonce incomplète", raw, explain: "L'annonce a été lue, mais il manque le prix, le kilométrage ou l'année : impossible de faire le bilan." };
   if (status === 502) return { title: "Récupération de l'annonce impossible", raw, explain: "Le service qui lit les annonces a renvoyé une erreur. Le message complet ci-dessous indique laquelle." };
@@ -76,7 +80,7 @@ const FAQ: [string, string][] = [
   ["Comment le moteur est-il identifié ?", "D'abord par des règles fixes : le carburant, la puissance, l'année et le modèle suffisent souvent (une Clio 4 essence de 90 ch est forcément un 0.9 TCe). Ensuite, une analyse par IA consulte des fiches techniques publiques pour confirmer le moteur exact, sa génération et ses problèmes connus pour cette année, avec les sources. L'IA explique, mais n'entre pas dans les notes."],
   ["Le Crit'Air affiché est-il officiel ?", "C'est une estimation à partir du carburant et de l'année de première immatriculation. La classe exacte figure sur le certificat d'immatriculation."],
   ["Quels sites sont pris en charge ?", "En France : Leboncoin, La Centrale et AutoScout24. En Allemagne : mobile.de, AutoScout24 et Kleinanzeigen."],
-  ["Est-ce un conseil d'achat ?", "Non. AutoVerdict est un outil d'aide à la décision. Faites toujours vos propres vérifications avant d'acheter."],
+  ["Est-ce un conseil d'achat ?", "Non. AutoVerdicts est un outil d'aide à la décision. Faites toujours vos propres vérifications avant d'acheter."],
 ];
 
 const CSS = `
@@ -372,6 +376,8 @@ export default function Home() {
     } catch (ex: unknown) {
       const aborted = ex instanceof DOMException && ex.name === "AbortError";
       setMarket({ state: "error", error: aborted ? "délai dépassé" : "service injoignable" });
+      reportIncident({ kind: "prix", url: cand.url, source: cand.source,
+        detail: aborted ? "Prix de marché : pas de réponse en 120 s" : `Prix de marché : serveur injoignable (${String(ex)})` });
     } finally {
       window.clearTimeout(timer);
     }
@@ -452,6 +458,8 @@ export default function Home() {
       const msg = ex instanceof Error ? `${ex.name}: ${ex.message}` : String(ex);
       const raw = `${stamp}\nPOST ${endpoint}\nLien analysé : ${u}\n\n${aborted ? "Pas de réponse au bout de 150 secondes (requête annulée)." : msg}`;
       setErr(aborted ? explainError(504, "timeout", raw) : explainError(null, msg, raw));
+      reportIncident({ kind: "reseau", url: u, status: aborted ? 504 : null,
+        detail: aborted ? "Analyse : pas de réponse en 150 s" : `Analyse : serveur injoignable depuis le navigateur (${msg})` });
     } finally {
       window.clearTimeout(timer);
       setLoading(false);
@@ -515,9 +523,9 @@ export default function Home() {
               <p>{shown.titre || "Votre annonce"}, analysée à l'instant.</p>
             </div>
             <div className="lc-win dark">
-              <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>bilan.autoverdict</span></div>
+              <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>bilan.autoverdicts</span></div>
               <div className="lc-win-body">
-                <Report c={shown} animate market={market} engineAI />
+                <ReportBoundary url={shown.url} source={shown.source}><Report c={shown} animate market={market} engineAI /></ReportBoundary>
                 <button className="lc-btn light" style={{ marginTop: 36 }} onClick={() => { setC(null); setMarket(undefined); setUrl(""); window.scrollTo({ top: 0, behavior: "smooth" }); inputRef.current?.focus(); }}>
                   Analyser une autre annonce<span className="kbd">A</span>
                 </button>
@@ -557,7 +565,7 @@ export default function Home() {
             <p>Copiez l'adresse de l'annonce sur Leboncoin, La Centrale, AutoScout24, mobile.de ou Kleinanzeigen et collez-la ici. Pas de compte, pas de formulaire à remplir.</p>
           </div>
           <div className="lc-win">
-            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>autoverdict</span></div>
+            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>autoverdicts</span></div>
             <div className="lc-win-body">
               <div className="lc-paste">
                 <div className="f">https://suchen.mobile.de/fahrzeuge/details.html?id=412558731</div>
@@ -582,7 +590,7 @@ export default function Home() {
             <p>Une note sur 20, sept critères détaillés, le coût réel une fois en France et le Crit'Air. Quand une donnée manque, le bilan le dit. Exemple ci-dessous sur une annonce fictive.</p>
           </div>
           <div className="lc-win dark">
-            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>bilan.autoverdict</span></div>
+            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>bilan.autoverdicts</span></div>
             <div className={open ? "lc-win-body" : "lc-win-body lc-collapse"}>
               <Report c={SAMPLE} animate={false} />
             </div>
@@ -599,7 +607,7 @@ export default function Home() {
             <p>Les défauts connus du moteur deviennent des questions précises pour le vendeur, et une liste de vérifications vous accompagne jusqu'au paiement.</p>
           </div>
           <div className="lc-win">
-            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>questions.autoverdict</span></div>
+            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>questions.autoverdicts</span></div>
             <div className="lc-win-body lc-qs">
               <div>
                 <h4>Questions à poser au vendeur</h4>

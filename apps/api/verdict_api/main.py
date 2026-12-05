@@ -28,6 +28,8 @@ from verdict_core.repository import FileEvaluationRepository
 from verdict_core.vehicle_names import clean_site_model, guess_make_model
 
 from .engine_ai import router as engine_ai_router
+from .incidents import log_incident
+from .incidents import router as incidents_router
 from .schemas import (
     CarSearchRequest, ComparablesRequest, ComparablesResponse,
     EvaluateFromUrlRequest, EvaluationRequest, EvaluationResponse,
@@ -36,6 +38,8 @@ from .schemas import (
 app = FastAPI(title="VERDICT API", version="0.1")
 # Identification IA du moteur (/engine-ai) : cle ANTHROPIC_API_KEY cote serveur uniquement.
 app.include_router(engine_ai_router)
+# Journal des analyses ratees (/incidents, reserve a l'admin).
+app.include_router(incidents_router)
 
 _origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(
@@ -209,19 +213,26 @@ def evaluate_url(req: dict):
     """Route A : analyse d'UNE annonce a partir de son lien (modele 'apporte ton annonce')."""
     url = (req.get("url") or "").strip()
     src = _source_from_url(url)
+
+    def echec(status: int, kind: str, detail: str):
+        # Chaque echec est note dans le journal des incidents avant d'etre renvoye au site.
+        log_incident(kind, url=url, source=src, status=status, detail=detail)
+        return HTTPException(status_code=status, detail=detail)
+
     if not src:
-        raise HTTPException(status_code=400, detail=(
-            "Lien non reconnu (Leboncoin, La Centrale, AutoScout24, mobile.de ou Kleinanzeigen attendu)."))
+        raise echec(400, "lien",
+                    "Lien non reconnu (Leboncoin, La Centrale, AutoScout24, mobile.de ou Kleinanzeigen attendu).")
     try:
         # Une annonce, lue par l'acteur du site et ramenee au format commun.
         items = fetch_ad(src, url)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Recuperation impossible : {e}")
+        kind = "autre_annonce" if "autre annonce" in str(e) else "lecture"
+        raise echec(502, kind, f"Recuperation impossible : {e}")
     if not items:
-        raise HTTPException(status_code=404, detail="Annonce introuvable ou illisible depuis ce lien (supprimee, vendue ou page bloquee).")
+        raise echec(404, "lecture", "Annonce introuvable ou illisible depuis ce lien (supprimee, vendue ou page bloquee).")
     c = to_candidate(items[0])
     if c is None:
-        raise HTTPException(status_code=422, detail="Annonce incomplete (prix, km ou annee manquant).")
+        raise echec(422, "incomplete", "Annonce incomplete (prix, km ou annee manquant).")
     # AutoScout24 (.com) : annonce francaise ou etrangere selon le pays du vendeur.
     c.source = refine_source(src, items[0])
     d = _posted_date(items[0], date.today())
@@ -262,6 +273,8 @@ def market_value(req: dict):
         # Modele tel que range par le site (Kleinanzeigen : « Weitere Golf », « 3er Reihe »).
         model = clean_site_model(req.get("modele_site"))
     if not (make and model):
+        log_incident("prix", url=req.get("url"), source=_source_from_url(req.get("url") or ""), status=422,
+                     detail=f"Marque ou modele non reconnus : {req.get('titre')!r}")
         raise HTTPException(status_code=422, detail="Marque ou modele non reconnus dans le titre de l'annonce.")
 
     f = {"year_min": annee - 2, "year_max": annee + 2, "km_max": int(km * 1.6 + 20000)}
@@ -287,8 +300,11 @@ def market_value(req: dict):
     )
     v = estimate_value(target, comps)
     base = {"marque": make, "modele": model, "lues": len(comps), "errors": errors, "marche": marche,
-            "criteres": f"{make} {model}, {annee - 2} a {annee + 2}, jusqu'a {f['km_max']:,} km".replace(",", " ")}
+            "criteres": f"{make} {model}, {annee - 2} à {annee + 2}, jusqu'à {f['km_max']:,} km".replace(",", " ")}
     if v is None:
+        log_incident("prix_absent", url=req.get("url"), source=_source_from_url(req.get("url") or ""), status=200,
+                     detail=f"{base['criteres']} : {len(comps)} annonces lues, pas assez de comparables"
+                            + (f" ; sites en erreur : {errors}" if errors else ""))
         return {**base, "estimate": None, "n": len({(c.annee, c.km, c.prix_eur) for c in comps}),
                 "message": ("Pas assez d'annonces comparables en ligne (meme carburant, puissance proche, "
                             "annee et kilometrage voisins) pour estimer un prix fiable.")}

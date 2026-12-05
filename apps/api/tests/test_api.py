@@ -186,3 +186,23 @@ def test_autoscout24_com_vendeur_francais(monkeypatch):
     c = client.post("/evaluate-url", json={"url": item["url"]}).json()["candidate"]
     assert c["source"] == "autoscout24_fr" and c["cout_pose_estime_eur"] == 12990
     assert c["carburant"] == "diesel"                      # deduit de « BlueHDi » et du lien
+
+
+def test_incidents_notes_et_reserves_a_l_admin(monkeypatch):
+    from verdict_api import incidents
+    monkeypatch.setenv("VERDICT_INCIDENTS", "off")
+    monkeypatch.setenv("VERDICT_ADMIN_TOKEN", "secret")
+    incidents._recent.clear()
+    client.post("/evaluate-url", json={"url": "https://example.com/x"})          # lien non reconnu
+    def boom(source, url):
+        raise RuntimeError("le site a renvoye une autre annonce (x) que celle demandee")
+    monkeypatch.setattr(main, "fetch_ad", boom)
+    client.post("/evaluate-url", json={"url": "https://www.leboncoin.fr/ad/voitures/1"})
+    assert client.get("/incidents").status_code == 401
+    r = client.get("/incidents", headers={"X-Admin-Token": "secret"}).json()
+    kinds = [i["kind"] for i in r["incidents"]]
+    assert kinds[:2] == ["autre_annonce", "lien"] and r["incidents"][0]["source"] == "leboncoin"
+    ok = client.post("/incidents", headers={"X-Admin-Token": "secret"},
+                     json={"kind": "affichage", "url": "u", "detail": "TypeError dans le bilan"})
+    assert ok.status_code == 200
+    assert client.get("/incidents", headers={"X-Admin-Token": "secret"}).json()["incidents"][0]["origin"] == "site"

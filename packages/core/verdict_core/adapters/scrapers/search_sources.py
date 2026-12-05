@@ -10,6 +10,8 @@ import json
 import re
 import socket
 import unicodedata
+
+from . import replay
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError
@@ -568,7 +570,16 @@ def model_in_title(make: str, model: str, title: str | None) -> bool:
 
 
 def fetch_ad(source: str, url: str) -> list[dict]:
-    """Lit UNE annonce a partir de son lien, deja ramenee au format commun."""
+    """Lit UNE annonce a partir de son lien, deja ramenee au format commun.
+    En mode « record » ou « replay » (VERDICT_APIFY_MODE), passe par le corpus enregistre."""
+    items = replay.ad(source, url, lambda: _fetch_ad_raw(source, url))
+    if source == "kleinanzeigen":
+        return [it for it in items if isinstance(it, dict) and it.get("title")]
+    return [normalize(source, it) for it in items if isinstance(it, dict)]
+
+
+def _fetch_ad_raw(source: str, url: str) -> list[dict]:
+    """Reponse brute de l'acteur du site pour une annonce."""
     if source == "kleinanzeigen":
         return fetch_kleinanzeigen_ad(url)
     if source == "leboncoin":
@@ -578,8 +589,7 @@ def fetch_ad(source: str, url: str) -> list[dict]:
         payload = {"startUrls": [{"url": url}], "scrapeDetailPages": True, "maxItems": 1}
     else:
         payload = {"proxyConfiguration": {"useApifyProxy": True}, "startUrls": [{"url": url}]}
-    items = _post(_ACTORS[source], payload)
-    return [normalize(source, it) for it in items if isinstance(it, dict)]
+    return _post(_ACTORS[source], payload)
 
 
 def fetch_kleinanzeigen_ad(url: str) -> list[dict]:
@@ -646,8 +656,9 @@ def search_source(source, make, model, f: dict | None = None,
     if source == "kleinanzeigen":
         max_results = int(max_results * KLEIN_BOOST)
     payload = _payload(source, make, model, f, max_results)
-    items = (_post(_ACTORS[source], payload, run_timeout=run_timeout) if run_timeout
-             else _post(_ACTORS[source], payload))
+    items = replay.search(source, make, model, lambda: (
+        _post(_ACTORS[source], payload, run_timeout=run_timeout) if run_timeout
+        else _post(_ACTORS[source], payload)))
     items = [normalize(source, it) for it in items]
     if source == "kleinanzeigen":
         # On ne garde que les pages d'annonce (pas les pages de resultats), dans la limite demandee.

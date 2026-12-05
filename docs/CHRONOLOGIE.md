@@ -61,6 +61,10 @@ Monorepo `verdict` (GitHub `heykelh/verdict`) :
   - `lib/engines.ts` (30 moteurs, problèmes sourcés par année), `lib/critair.ts`, `lib/checks.ts`, `lib/types.ts` ;
   - `middleware.ts` : identifiant et mot de passe sur tout le site.
 - `scripts/build_reference.py` + `.github/workflows/reference.yml` : base de prix de référence (lancement manuel).
+- Banc d'essai de l'analyse de liens : `scripts/record_corpus.py` (enregistre un corpus d'annonces réelles,
+  payé une fois), `scripts/bench.py` + `apps/web/scripts/bench.ts` (rejoue le corpus sans Apify et écrit
+  `data/bench/rapport.html`) ; `verdict_core/adapters/scrapers/replay.py` (modes live / record / replay) ;
+  `apps/web/lib/analysis.ts` (étapes de l'analyse partagées par le site et le banc).
 - `docs/` : CHRONOLOGIE (ce fichier), PLAN-ANALYSE, STRATEGIE, STRATEGIE-SAAS, CHANGELOG (historique).
 - Dossier client (cadrage, cahier des charges V1/V2/V3, modélisation) : document Claude partagé, hors repo.
 
@@ -408,6 +412,35 @@ Variables d'environnement :
   0,1 CPU). Attente portée à 5 minutes (au lieu de 2), compteur de secondes dans le voyant, textes
   « 1 à 3 minutes après une pause ». Seul remède complet : instance Starter (7 $/mois, plus de veille).
 
+
+### 05/12/2026 (suite) — CORS, recentrage sur l'analyse de liens, banc d'essai sans coût Apify
+- **Vraie cause du « Failed to fetch »** (console du navigateur) : le site est ouvert depuis
+  `https://www.autoverdicts.fr`, absent de `VERDICT_CORS_ORIGINS` sur Render ; le serveur répondait
+  (200) mais le navigateur bloquait la réponse. Corrigé dans Render : les 4 adresses autoverdicts
+  (.fr/.com, avec et sans www) + l'adresse Vercel. Lots poussés : `0ea52d4`, `ad268b8`.
+- **Recentrage demandé par le client** : seule l'analyse de liens (AutoVerdict) sera vendue ; l'admin
+  DMG (Allemagne et France) est mis de côté.
+- **Corpus et rejeu** (`replay.py`) : variable `VERDICT_APIFY_MODE` = `live` (production, défaut),
+  `record` (réutilise le corpus, sinon appelle Apify et enregistre la réponse brute), `replay` (jamais
+  Apify). Lecture d'une annonce (`fetch_ad`) et recherches (`search_source`) passent par cette couche.
+  Liens nettoyés (paramètres de suivi, `www.`, `m.`) pour qu'une même annonce ait une seule clé.
+- **`scripts/record_corpus.py`** : par site et par modèle (8 modèles courants par marché), une recherche,
+  puis un échantillon varié d'annonces (modèles et carburants) passé par le parcours exact du site
+  (`/evaluate-url` puis `/market-value`, qui enregistre aussi les comparables). Option `--liens` pour
+  ajouter des liens de clients. `--dry-run` affiche le plan et une estimation haute du coût ; rien n'est
+  racheté au second passage.
+- **`scripts/bench.py`** : démarre l'API en mode rejeu, fait passer chaque annonce par le parcours du site
+  (`bench.ts` : lecture, prix de marché, fusion, bilan /20, rendu du bilan) et écrit un rapport HTML :
+  par site, taux de lecture (carburant, puissance, date), moteur identifié, prix de marché, note ;
+  problèmes classés (erreur, alerte, info) et fiche par annonce. Code de sortie 1 s'il reste une erreur.
+- Contrôles du banc : champs non lus, valeurs improbables (prix, km, année, puissance), coût posé
+  incohérent avec le marché (FR = prix, DE > prix), pas d'estimation de marché ou peu de comparables,
+  note manquante ou hors 0-20, moteur non identifié, voiture accidentée bien notée, plantage du bilan.
+- `apps/web/lib/analysis.ts` : corps de `/market-value` et fusion du prix de marché sortis de la page
+  d'accueil, pour que le site et le banc fassent exactement la même chose.
+- Corpus et rapports hors Git (`data/fixtures/`, `data/bench/`) : annonces réelles (vendeurs, villes).
+- Tests : 100 au vert (5 nouveaux sur le rejeu). Banc vérifié de bout en bout sur un corpus simulé.
+- Reste à faire : premier enregistrement réel (petit, puis complet), lecture du rapport, corrections.
 ---
 
 ## 5. Registre des décisions
@@ -447,6 +480,9 @@ Variables d'environnement :
 | 05/12 | Réveil automatique du serveur + voyant, plutôt qu'un bouton « redémarrer Render » | Un serveur endormi se réveille à la première requête ; redémarrer ne va pas plus vite, coupe les recherches en cours et demanderait une clé API Render (contrôle total du compte) dans Vercel |
 | 05/12 | Recherche en tâche de fond avec avancement par site | Plus de longue connexion qui peut être coupée ; on voit quel site est lent |
 | 05/12 | 3 minutes au plus par site, passage Apify arrêté au-delà | Un site lent ne bloque plus les autres et ne coûte plus au-delà |
+| 05/12 | Seule l'analyse de liens est vendue ; admin DMG mis de côté | Demande du client, qui paie pour cette fonction |
+| 05/12 | Tester sur un corpus d'annonces réelles enregistré une fois, puis rejoué sans Apify | Trouver les bugs de lecture et d'analyse sur des centaines de cas pour quelques dollars, une seule fois |
+| 05/12 | Corpus gardé hors Git | Contient des données réelles de vendeurs |
 | 05/12 | Pas de « ping » extérieur pour empêcher la veille Render | Render le considère comme un abus de l'offre gratuite ; la vraie solution est l'instance Starter (7 $/mois) |
 
 ---
@@ -489,6 +525,7 @@ Variables d'environnement :
 | 23/11 | « A 180 CDI » reconnu comme un OM651 | Mots-clés « 180 cdi » et « cdi » trop larges | Retirés ; règle Mercedes 160/180 diesel → 1.5 OM607/608 |
 | 23/11 | BMW « 320 » ou Mercedes « A 180 » introuvables sur les sites français | Ces sites classent par série (« Série 3 », « Classe A ») | Traduction du modèle + contrôle du modèle dans l'annonce |
 | 05/12 | Recherche France : « Failed to fetch » en moins de 5 s | Serveur Render endormi : page d'attente illisible pour le site, un seul nouvel essai après 4 s | Réveil automatique avec voyant, recherche en tâche de fond, délai par site |
+| 05/12 | Voyant « Serveur injoignable » alors que le serveur répondait | Site ouvert depuis www.autoverdicts.fr, adresse absente de `VERDICT_CORS_ORIGINS` (console : « blocked by CORS policy ») | Les 4 adresses autoverdicts + Vercel ajoutées sur Render |
 
 ---
 

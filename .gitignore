@@ -27,3 +27,5 @@ data/evaluations/
 # Cache local (analyse IA du moteur) et build TypeScript
 data/cache/
 *.tsbuildinfo
+data/fixtures/
+data/bench/

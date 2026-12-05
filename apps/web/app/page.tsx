@@ -4,7 +4,7 @@ import type { Candidate, MarketValue } from "@/lib/types";
 import { bilan } from "@/lib/scoring";
 import { enrichPrice, type PriceRef } from "@/lib/reference";
 import Report, { type MarketState } from "@/components/Report";
-import { marketOf } from "@/lib/markets";
+import { marketValueBody, mergeMarket } from "@/lib/analysis";
 
 const BRAND = "AutoVerdict";
 import { API, ensureServer, markServerOk, useServerStatus } from "@/lib/server";
@@ -348,21 +348,7 @@ export default function Home() {
   const [market, setMarket] = useState<MarketState | undefined>(undefined);
   // Annonce affichée, complétée par l'estimation du marché (annonces comparables en direct),
   // ou à défaut par la base de prix de référence quand elle couvre le modèle.
-  const merged = useMemo(() => {
-    if (!c) return null;
-    const d = market?.data;
-    if (!d || !d.estimate) return c;
-    const ecart = d.ecart_pct ?? null;
-    const risks = [...(c.risks || [])];
-    if (ecart !== null && ecart <= -40 && !risks.some((r) => /anormalement bas/i.test(r))) {
-      risks.push("Prix anormalement bas : risque d'arnaque ou de vice caché");
-    }
-    return {
-      ...c, risks, ecart_marche_pct: ecart, prix_marche_estime_eur: d.estimate,
-      prix_marche_bas_eur: d.low ?? null, prix_marche_haut_eur: d.high ?? null,
-      prix_marche_n: d.n, prix_marche_confiance: d.confidence ?? null,
-    };
-  }, [c, market]);
+  const merged = useMemo(() => (c ? mergeMarket(c, market?.data) : null), [c, market]);
   const shown = useMemo(() => (merged ? enrichPrice(merged, ref) : null), [merged, ref]);
 
   // Prix de marché : recherche d'annonces comparables, lancée dès que l'annonce est lue.
@@ -372,16 +358,9 @@ export default function Home() {
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 120000);
     try {
-      // Kleinanzeigen range ses modèles par série (« 3er Reihe ») : le titre est plus précis.
-      // Le marché des comparables suit celui de l'annonce (France ou Allemagne).
-      const fromKlein = cand.source === "kleinanzeigen";
       const r = await fetch(`${API}/market-value`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal,
-        body: JSON.stringify({
-          marque: cand.marque || null, modele: fromKlein ? null : cand.modele || null, titre: cand.titre,
-          annee: cand.annee, km: cand.km, carburant: cand.carburant, puissance_kw: cand.puissance_kw,
-          prix_eur: cand.prix_eur, url: cand.url, marche: marketOf(cand.source),
-        }),
+        body: JSON.stringify(marketValueBody(cand)),
       });
       const data = await r.json().catch(() => null);
       if (!r.ok || !data) {

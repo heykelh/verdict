@@ -29,3 +29,6 @@ data/cache/
 *.tsbuildinfo
 data/fixtures/
 data/bench/
+
+# Archives du corpus envoyees pour analyse : jamais dans le repo (donnees de vendeurs)
+/corpus*.zip

@@ -475,6 +475,19 @@ Variables d'environnement :
   - Banc rejoué sur le corpus : moteur identifié pour les 6 annonces lisibles (contre 2 avant) ; les
     3 annonces Leboncoin enregistrées sont bien refusées (ce n'étaient pas les bonnes).
   - Tests : 109 au vert (14 nouveaux).
+- **Second passage réel** (`cbcc4f2`) : 9 annonces, **0 erreur**, 100 % lues sur les 3 sites français
+  (carburant, puissance, date, moteur identifié). Leboncoin lu par l'acteur de détail : chaque annonce
+  lue est bien celle du lien. Prix de marché : 7 sur 9 ; les 2 sans estimation sont deux Clio RS (182 et
+  220 ch) sans comparable de puissance proche, ce qui est le comportement voulu.
+  - Une recherche Leboncoin filtrée a renvoyé 0 annonce (Clio essence 2016-2020) : second essai
+    automatique quand Leboncoin renvoie une recherche vide.
+  - Hybrides : les vendeurs annoncent tantôt la puissance cumulée, tantôt celle du seul moteur
+    thermique (Clio E-Tech 145 annoncée 90 ch) ; pour un hybride ou un électrique, le même carburant
+    suffit quand la puissance ne permet pas de trouver assez de comparables.
+  - **Incident** : l'archive `corpus.zip` (annonces réelles avec noms et téléphones de vendeurs) a été
+    créée à la racine du repo et poussée dans `cbcc4f2`, sur un repo public. Mesures : repo à repasser
+    en privé, fichier retiré de l'historique (`git commit --amend` + `push --force-with-lease`),
+    `/corpus*.zip` ajouté au `.gitignore`, archives à créer désormais dans Téléchargements.
 ---
 
 ## 5. Registre des décisions
@@ -564,6 +577,7 @@ Variables d'environnement :
 | 05/12 | Analyse d'un lien Leboncoin : HTTP 502 (« Input is not valid: Field input.startUrls ») | L'acteur attend `startUrls` en liste de textes, pas d'objets `{"url"}` (trouvé par le banc d'essai) | Liens envoyés en texte simple + test |
 | 05/12 | Leboncoin : le bilan portait sur une autre voiture que le lien | L'acteur de recherche, avec un lien d'annonce, renvoie une autre annonce | Garde-fou d'identifiant pour tous les sites + acteur de détail Leboncoin |
 | 05/12 | Annonces AutoScout24 France facturées comme des imports | Liens en autoscout24.com, classés Allemagne | Pays du vendeur lu dans l'annonce |
+| 05/12 | `corpus.zip` (données de vendeurs) poussé sur le repo public | Archive créée à la racine du repo, `git add -A` | Repo en privé, fichier retiré de l'historique, `/corpus*.zip` ignoré, archive créée hors du repo |
 | 05/12 | Prix de marché d'une Clio RS estimé à 3 250 € | Repli sur toutes les puissances quand il manquait des comparables proches | Pas d'estimation plutôt qu'un mélange de puissances ou de carburants |
 | 05/12 | Voyant « Serveur injoignable » alors que le serveur répondait | Site ouvert depuis www.autoverdicts.fr, adresse absente de `VERDICT_CORS_ORIGINS` (console : « blocked by CORS policy ») | Les 4 adresses autoverdicts + Vercel ajoutées sur Render |
 

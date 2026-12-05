@@ -849,9 +849,18 @@ def search_source(source, make, model, f: dict | None = None,
     if source == "kleinanzeigen":
         max_results = int(max_results * KLEIN_BOOST)
     payload = _payload(source, make, model, f, max_results)
-    items = replay.search(source, make, model, lambda: (
-        _post(_ACTORS[source], payload, run_timeout=run_timeout) if run_timeout
-        else _post(_ACTORS[source], payload)), f)
+
+    def live():
+        call = (lambda: _post(_ACTORS[source], payload, run_timeout=run_timeout)) if run_timeout \
+            else (lambda: _post(_ACTORS[source], payload))
+        got = call()
+        # Leboncoin renvoie parfois 0 annonce sur une recherche qui en a (blocage passager du site,
+        # constate sur le corpus) : un second essai, qui ne coute rien s'il ne renvoie rien.
+        if source == "leboncoin" and not got:
+            got = call()
+        return got
+
+    items = replay.search(source, make, model, live, f)
     items = [normalize(source, it) for it in items]
     if source == "kleinanzeigen":
         # On ne garde que les pages d'annonce (pas les pages de resultats), dans la limite demandee.

@@ -134,6 +134,10 @@ def _pool(target: Candidate, comps: list[Candidate]) -> list[Candidate]:
                 break
         if len(close) >= MIN_VOISINS:
             pool = close
+        elif target.carburant in ("hybride", "electrique"):
+            # Hybrides et electriques : les sites melangent puissance cumulee et puissance du seul
+            # moteur thermique (Clio E-Tech 145 annoncee a 90 ch). Le carburant identique suffit.
+            pass
         elif len(known) >= MIN_VOISINS:
             return []
 

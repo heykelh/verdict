@@ -115,3 +115,10 @@ def test_pas_de_melange_de_carburants():
 def test_comparables_sans_puissance_toujours_utilises():
     sans_kw = [_c(9000 + 50 * i, 2016, 100000 + 500 * i, kw=None, url=f"k{i}") for i in range(10)]
     assert estimate_value(_c(9500, 2016, 100000, kw=110), sans_kw, AN) is not None
+
+
+def test_hybride_puissances_annoncees_differemment():
+    """Clio E-Tech annoncee 66 kW (thermique seul) ou 105 kW (cumule) selon le vendeur."""
+    cumules = [_c(15000 + 100 * i, 2022, 50000 + 1000 * i, fuel="hybride", kw=105, url=f"h{i}") for i in range(10)]
+    v = estimate_value(_c(15990, 2022, 54966, fuel="hybride", kw=66), cumules, AN)
+    assert v is not None and v.n == 10

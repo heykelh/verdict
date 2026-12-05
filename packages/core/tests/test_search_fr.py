@@ -200,3 +200,15 @@ def test_la_centrale_mode_detail():
     assert c.seller_type == "dealer" and c.puissance_kw == 162 and c.previous_owners == 3
     assert c.co2_gkm == 135 and c.masse_kg == 1204
     assert ss.normalize("lacentrale", item)["publishedAt"] == "2026-12-02"
+
+
+def test_leboncoin_recherche_vide_reessayee(monkeypatch):
+    appels = []
+
+    def fake_post(actor, payload, timeout=300, run_timeout=None):
+        appels.append(actor)
+        return [] if len(appels) == 1 else [LBC]
+
+    monkeypatch.setattr(ss, "_post", fake_post)
+    cands, _ = ss.search_all("Renault", "Clio", sources=["leboncoin"], max_age_days=None)
+    assert len(appels) == 2 and len(cands) == 1

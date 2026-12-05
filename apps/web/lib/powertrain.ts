@@ -83,6 +83,10 @@ const RULES: Rule[] = [
     label: "0.9 TCe 90 (H4Bt)", why: "Essence de 90 ch sur un Captur 1 : seul le 0.9 TCe 3 cylindres turbo." },
   { make: /renault/, model: /captur|megane|scenic|kadjar/, fuel: "essence", years: [2013, 2018], kw: [84, 98], ids: ["tce12"],
     label: "1.2 TCe 115 à 130 (H5Ft)", why: "Essence de 115 à 130 ch avant 2018 chez Renault : 1.2 TCe H5Ft." },
+  { make: /renault/, model: /clio/, fuel: "essence", years: [2013, 2022], kw: [140, 170], ids: [], seul: true,
+    label: "1.6 Turbo RS 200 / 220 (M5Mt)", why: "Essence de 200 à 220 ch sur une Clio 4 : c'est la Clio RS, avec le 1.6 Turbo M5Mt et la boîte EDC." },
+  { make: /renault/, model: /clio/, fuel: "essence", years: [2000, 2006], kw: [120, 140], ids: [], seul: true,
+    label: "2.0 16V RS 172 / 182 (F4R)", why: "Essence de 172 à 182 ch sur une Clio 2 : c'est la Clio RS avec le 2.0 16V atmosphérique F4R (courroie de distribution)." },
   { make: /renault|dacia|nissan/, fuel: "essence", years: [2018, NOW], kw: [94, 120], ids: ["tce13"],
     label: "1.3 TCe 130 à 160 (H5H)", why: "Essence de 130 à 160 ch depuis 2018 dans l'alliance Renault-Nissan : 1.3 TCe H5H." },
   { make: /dacia/, model: /sandero|logan|duster|lodgy|dokker/, fuel: "essence", years: [2012, 2020], kw: [64, 67], ids: ["tce09"], seul: true,
@@ -126,6 +130,9 @@ const RULES: Rule[] = [
     label: "1.5 BlueHDi (DV5)", why: "Diesel de 75 à 130 ch chez Stellantis depuis 2018 : 1.5 BlueHDi DV5, qui remplace le 1.6." },
   { make: /peugeot|citroen|ds/, fuel: "diesel", years: [2004, 2018], kw: [55, 90], ids: ["hdi", "bluehdi"],
     label: "1.6 HDi / e-HDi / BlueHDi (DV6)", why: "Diesel de 75 à 120 ch chez PSA jusqu'en 2018 : 1.6 DV6 (HDi, e-HDi puis BlueHDi depuis 2014)." },
+  { make: /peugeot|citroen|ds|opel|fiat|jeep|alfa|lancia/, fuel: "hybride", years: [2023, NOW], kw: [70, 110], ids: ["puretech3"], seul: true,
+    label: "1.2 Turbo Hybrid 100 / 136 / 145 (EB2 Gen 3, chaîne de distribution)",
+    why: "Hybride léger 48 V de Stellantis depuis 2023 : 1.2 Turbo de 3e génération, dont la courroie à bain d'huile des PureTech précédents est remplacée par une chaîne de distribution, avec la boîte e-DCS6. À ne pas confondre avec un PureTech de 2016, à courroie." },
   { make: /peugeot|citroen|ds/, fuel: "essence", years: [2012, NOW], kw: [50, 97], ids: ["puretech"],
     label: "1.0 / 1.2 PureTech 3 cylindres (EB)", why: "Essence de 68 à 130 ch chez Peugeot, Citroën ou DS depuis 2013 : 3 cylindres PureTech (le seul essence de cette puissance)." },
   { make: /opel/, fuel: "essence", years: [2019, NOW], kw: [55, 97], ids: ["puretech"],
@@ -204,6 +211,13 @@ export function identifyEngine(c: Car, codeMoteur?: string | null, makeFallback?
   if (kw) faits.push(`${chOf(kw)} ch (${kw} kW)${kwTitre ? ", lus dans le titre" : ""}`);
   if (year) faits.push(`année ${year}`);
   const base = faits.length ? `Données de l'annonce : ${faits.join(", ")}. ` : "";
+
+  // 0) Électrique : pas de moteur thermique à identifier, c'est la batterie qui compte.
+  if (fuel === "electrique") {
+    return { engines: [], label: kw ? `Moteur électrique (${chOf(kw)} ch, ${kw} kW)` : "Moteur électrique",
+      confiance: "certaine", methode: "deduction", alternatives: [], kw,
+      explication: `${base}Voiture 100 % électrique : pas de moteur thermique ni de distribution. Ce qui compte est l'état de la batterie (capacité restante, ou SoH) et sa garantie.` };
+  }
 
   // 1) Code moteur : le plus sûr.
   if (codeMoteur) {

@@ -59,8 +59,14 @@ def ad_key(url: str) -> str:
     return hashlib.sha1(clean_url(url).encode("utf-8")).hexdigest()[:16]
 
 
-def search_key(make: str, model: str) -> str:
-    return f"{_slug(make)}__{_slug(model)}" or "vide"
+def search_key(make: str, model: str, f: dict | None = None) -> str:
+    """Cle d'une recherche. Les filtres envoyes au site (annee, km, carburant...) en font partie :
+    une recherche filtree (prix de marche) n'est pas confondue avec une recherche large."""
+    key = f"{_slug(make)}__{_slug(model)}" or "vide"
+    crit = {k: v for k, v in sorted((f or {}).items()) if v not in (None, "", [], 0) and k != "days_max"}
+    if crit:
+        key += "__" + hashlib.sha1(json.dumps(crit, sort_keys=True, default=str).encode()).hexdigest()[:8]
+    return key
 
 
 def _path(source: str, kind: str, key: str) -> Path:
@@ -103,10 +109,10 @@ def ad(source: str, url: str, live: Callable[[], list]) -> list:
     return _through(_path(source, "ads", ad_key(url)), {"url": url, "source": source}, live, missing)
 
 
-def search(source: str, make: str, model: str, live: Callable[[], list]) -> list:
-    """Reponse brute de l'acteur pour une recherche marque + modele. Absente en rejeu : aucune annonce."""
-    return _through(_path(source, "search", search_key(make, model)),
-                    {"make": make, "model": model, "source": source}, live, lambda: [])
+def search(source: str, make: str, model: str, live: Callable[[], list], f: dict | None = None) -> list:
+    """Reponse brute de l'acteur pour une recherche marque + modele (+ filtres). Absente en rejeu : vide."""
+    return _through(_path(source, "search", search_key(make, model, f)),
+                    {"make": make, "model": model, "source": source, "filtres": f or {}}, live, lambda: [])
 
 
 def corpus_ads() -> list[dict]:

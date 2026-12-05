@@ -31,7 +31,7 @@ _ACTORS = {
     "kleinanzeigen": _CHEERIO,
     # France. Choix du 23/11/2026 : Leboncoin (premier site d'annonces auto en France, particuliers
     # et pros), La Centrale (reference des professionnels), AutoScout24 France (meme acteur que l'Allemagne).
-    "leboncoin": "blackfalcondata~leboncoin-car-scraper",
+    "leboncoin": "blackfalcondata~leboncoin-car-scraper",          # recherches
     "lacentrale": "memo23~lacentrale-scraper",
     "autoscout24_fr": "crawloop~autoscout24-scraper",
 }
@@ -42,6 +42,69 @@ MARKETS = {
     "fr": ["leboncoin", "lacentrale", "autoscout24_fr"],
 }
 FR_SOURCES = frozenset(MARKETS["fr"])
+
+# Lecture d'UNE annonce Leboncoin depuis son lien : acteur dedie (l'acteur de recherche renvoyait
+# une autre annonce que celle demandee, constate le 05/12/2026 sur le corpus du banc d'essai).
+LBC_DETAILS = "silentflow~leboncoin-details-scraper-ppr"
+
+
+# --- Identifiant d'annonce dans un lien : verifier que l'annonce lue est bien celle demandee ---
+_AD_ID = {
+    "leboncoin": r"/(\d{6,})(?:\.htm)?/?(?:[?#]|$)",
+    "lacentrale": r"annonce-(\d{6,})",
+    "autoscout24": r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+    "mobile_de": r"(?:[?&]id=|/)(\d{6,})(?:\.html|[&#]|$)",
+    "kleinanzeigen": r"/(\d{6,})-\d+-\d+",
+}
+
+
+def ad_id(source: str, url: str | None) -> str | None:
+    """Identifiant de l'annonce dans son lien (None si introuvable)."""
+    if not url:
+        return None
+    pat = _AD_ID.get("autoscout24" if source.startswith("autoscout24") else source)
+    m = re.search(pat, str(url), re.I) if pat else None
+    return m.group(1).lower() if m else None
+
+
+def _item_ids(source: str, item: dict) -> set[str]:
+    ids = {str(item.get(k)).lower() for k in ("listingId", "classifiedId", "id", "list_id", "adId")
+           if item.get(k) not in (None, "")}
+    for k in ("url", "inputUrl", "link"):
+        i = ad_id(source, item.get(k))
+        if i:
+            ids.add(i)
+    return ids
+
+
+def same_ad(source: str, url: str, items: list) -> list:
+    """Garde les annonces dont l'identifiant correspond au lien demande. Une annonce sans
+    identifiant lisible est gardee (on ne peut pas verifier) ; une annonce DIFFERENTE est ecartee."""
+    want = ad_id(source, url)
+    if not want:
+        return items
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        ids = _item_ids(source, it)
+        if not ids or want in ids:
+            out.append(it)
+    return out
+
+
+def refine_source(source: str, item: dict) -> str:
+    """AutoScout24 sert les annonces de tous les pays sur autoscout24.com : le pays du vendeur
+    decide si l'annonce est francaise (pas d'import) ou etrangere (import)."""
+    if not source.startswith("autoscout24") or not isinstance(item, dict):
+        return source
+    loc = item.get("location") if isinstance(item.get("location"), dict) else {}
+    cc = str(loc.get("countryCode") or item.get("countryCode") or item.get("country") or "").upper()
+    if cc in ("FR", "F", "FRA", "FRANCE"):
+        return "autoscout24_fr"
+    if cc:
+        return "autoscout24"
+    return source
 
 
 def market_of(source: str | None) -> str:
@@ -126,6 +189,58 @@ _FUEL = {"diesel": "diesel", "benzin": "essence", "petrol": "essence", "gasoline
          "hybrid": "hybride", "hybride": "hybride", "plugin_hybrid": "hybride",
          "hybride rechargeable": "hybride", "lpg": "gpl", "gpl": "gpl"}
 
+def norm_fuel(raw) -> str | None:
+    """Carburant ramene a : essence, diesel, hybride, electrique, gpl, gnv (ou None).
+    Tolere les libelles des sites : « Regular/Gasoline 91 », « Super E10 95 », « Electric/Gasoline »,
+    « PLUGIN_HYBRID », codes Leboncoin (1 essence, 2 diesel, 3 GPL, 4 electrique, 6 hybride)."""
+    if raw is None:
+        return None
+    t = str(raw).strip().lower()
+    if not t:
+        return None
+    if t in _FUEL:
+        return _FUEL[t]
+    codes = {"1": "essence", "2": "diesel", "3": "gpl", "4": "electrique", "6": "hybride"}
+    if t in codes:
+        return codes[t]
+    t = unicodedata.normalize("NFD", t)
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    elec = any(w in t for w in ("electric", "elektro", "electri", "strom"))
+    therm = any(w in t for w in ("gasoline", "benzin", "petrol", "essence", "super", "diesel", "regular"))
+    if "hybri" in t or (elec and therm):
+        return "hybride"
+    if "diesel" in t or "gazole" in t:
+        return "diesel"
+    if elec:
+        return "electrique"
+    if any(w in t for w in ("lpg", "gpl", "autogas")):
+        return "gpl"
+    if any(w in t for w in ("cng", "gnv", "erdgas", "natural gas")):
+        return "gnv"
+    if therm or "sp9" in t or "e10" in t:
+        return "essence"
+    return None
+
+
+# Indices de carburant dans un titre ou un lien d'annonce, quand le site ne le donne pas.
+_FUEL_HINTS = [
+    ("hybride", r"\b(?:hybrid|hybride|e-tech|hev|phev|mhev|plug-in)\b|electric-gasoline|electric-diesel"),
+    ("electrique", r"\b(?:electrique|elektro|electric|ev|e-208|e-2008|e-3008|e-c4|zoe|kwh)\b"),
+    ("diesel", r"\b(?:diesel|dci|blue ?dci|hdi|bluehdi|e-hdi|tdi|cdi|crdi|multijet|jtd|tdci|ecoblue|d4d|\d{3}d)\b"),
+    ("essence", r"\b(?:essence|gasoline|benzin|tce|sce|puretech|vti|thp|tsi|tfsi|mpi|ecoboost|gdi|t-gdi)\b"),
+]
+
+
+def fuel_from_text(*texts) -> str | None:
+    t = " ".join(str(x) for x in texts if x).lower()
+    t = unicodedata.normalize("NFD", t)
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    for fuel, pat in _FUEL_HINTS:
+        if re.search(pat, t):
+            return fuel
+    return None
+
+
 # Puissance en chevaux dans un libelle de version francais : « 1.5 DCI 90 », « PURETECH 130 », « 110 ch ».
 _CH_RE = re.compile(
     r"\b(?:tce|dci|blue ?dci|puretech|bluehdi|e-?hdi|hdi|tdi|tsi|tfsi|vti|thp|ecoblue|ecoboost|"
@@ -176,10 +291,27 @@ _LC_BADGE = {  # badge prix La Centrale -> echelle commune (affiche pour informa
 
 def _norm_lacentrale(item: dict) -> dict:
     """Annonce La Centrale (acteur memo23, mode carte ou detail) -> champs compris par to_candidate."""
-    titre = item.get("title") or " ".join(
-        str(x) for x in (item.get("make"), item.get("model"), item.get("version")) if x)
-    ch = _num(item.get("powerDin")) or _ch_from_text(item.get("version"), item.get("motorization"), titre)
+    # Titre complet (marque, modele commercial, version) : le titre seul du mode detail
+    # (« PEUGEOT E-3008 III ») ne dit rien de la motorisation.
+    version = item.get("versionLabel") or item.get("version")
+    modele_com = item.get("commercialModel") or item.get("commercialName") or item.get("model")
+    titre = " ".join(str(x) for x in (item.get("make"), modele_com, version) if x) or item.get("title")
+    ch = _num(item.get("powerDin")) or _ch_from_text(version, item.get("motorization"), titre)
     ct = str(item.get("customerType") or item.get("sellerType") or "").upper()
+    if item.get("sellerIsPro") is True or ct.startswith(("PRO", "CONCESSION", "CENTRE", "AGENT", "GARAGE", "MANDATAIRE")):
+        vendeur = "dealer"
+    elif item.get("sellerIsPro") is False or ct.startswith(("PART", "PRIV")):
+        vendeur = "private"
+    else:
+        vendeur = None
+    # Date de mise en ligne : donnee en mode carte ; en mode detail, deduite de l'age affiche.
+    publie = item.get("firstOnlineDate")
+    if not publie and item.get("displayedAgeDays") is not None:
+        try:
+            base = date.fromisoformat(str(item.get("scrapedAt") or date.today().isoformat())[:10])
+            publie = (base - timedelta(days=int(item["displayedAgeDays"]))).isoformat()
+        except (TypeError, ValueError):
+            publie = None
     imgs = item.get("images")
     img = item.get("photoUrl") or (imgs[0] if isinstance(imgs, list) and imgs and isinstance(imgs[0], str) else None)
     owners = item.get("nbOfOwners")
@@ -188,11 +320,56 @@ def _norm_lacentrale(item: dict) -> dict:
         "mileageKm": item.get("mileage"), "firstRegistration": item.get("year"),
         "fuelType": item.get("energy"), "powerKw": _kw(ch),
         "make": item.get("make"), "model": item.get("model"),
-        "sellerType": "dealer" if ct.startswith("PRO") else ("private" if ct else None),
-        "image": img, "publishedAt": item.get("firstOnlineDate"),
+        "sellerType": vendeur,
+        "image": img, "publishedAt": publie,
+        "co2": item.get("co2Combined"), "weightKg": item.get("weightKg"),
         "priceRating": _LC_BADGE.get(str(item.get("goodDealBadge") or "").upper()),
         "previousOwners": owners if owners not in (None, "") else (1 if item.get("firstHand") is True else None),
         "description": item.get("description"),
+    }
+
+
+def _norm_leboncoin_details(item: dict) -> dict:
+    """Annonce Leboncoin lue par l'acteur de detail (attributs natifs du site, en liste ou en dict)."""
+    raw = item.get("attributes")
+    attrs: dict = {}
+    if isinstance(raw, dict):
+        attrs = {str(k): v for k, v in raw.items()}
+    elif isinstance(raw, list):
+        for a in raw:
+            if isinstance(a, dict) and a.get("key"):
+                attrs[str(a["key"])] = a.get("value_label") or a.get("valueLabel") or a.get("value")
+
+    def at(*keys):
+        for k in keys:
+            v = attrs.get(k)
+            if v not in (None, ""):
+                return v
+        return None
+
+    prix = item.get("price")
+    if isinstance(prix, list):
+        prix = prix[0] if prix else None
+    imgs = item.get("images") or item.get("imageUrls") or []
+    if isinstance(imgs, dict):
+        imgs = imgs.get("urls_large") or imgs.get("urls") or []
+    img = imgs[0] if isinstance(imgs, list) and imgs else None
+    if isinstance(img, dict):
+        img = img.get("url") or img.get("large")
+    ch = _num(at("horse_power_din", "horsepower_din")) or _ch_from_text(at("u_car_version"), item.get("title"))
+    owner = str(item.get("ownerType") or item.get("owner_type") or (item.get("owner") or {}).get("type") or "").lower()
+    return {
+        "url": item.get("url"), "title": item.get("title") or item.get("subject"),
+        "price": prix, "mileageKm": at("mileage"),
+        "firstRegistration": at("issuance_date", "regdate"),
+        "fuelType": at("fuel"), "powerKw": _kw(ch),
+        "make": at("brand", "u_car_brand"), "model": at("model", "u_car_model"),
+        "version": at("u_car_version"),
+        "sellerType": "dealer" if owner in ("pro", "professional", "dealer") else ("private" if owner else None),
+        "image": img,
+        "publishedAt": item.get("firstPublicationDate") or item.get("first_publication_date") or item.get("indexDate"),
+        "description": item.get("description") or item.get("body"),
+        "id": item.get("id") or item.get("list_id"),
     }
 
 
@@ -201,6 +378,8 @@ def normalize(source: str, item: dict) -> dict:
     if not isinstance(item, dict):
         return item
     if source == "leboncoin":
+        if "vehicle" not in item and ("attributes" in item or "subject" in item):
+            return _norm_leboncoin_details(item)
         return _norm_leboncoin(item)
     if source == "lacentrale":
         return _norm_lacentrale(item)
@@ -396,14 +575,14 @@ def to_candidate(item: dict) -> Candidate | None:
     marque = _text(_first(item, "make", "makeName", "brand", "marke") or attrs.get("Marke"))
     modele = _text(_first(item, "model", "modelName", "modell") or attrs.get("Modell"))
 
-    fuel = str(_first(item, "fuelType", "fuel", "kraftstoff")
-               or attrs.get("Kraftstoffart") or "").lower()
+    fuel = (norm_fuel(_first(item, "fuelType", "fuel", "kraftstoff") or attrs.get("Kraftstoffart"))
+            or fuel_from_text(_first(item, "title", "titre", "name"), item.get("version"), item.get("url")))
     return Candidate(
         source="?", url=_first(item, "url", "link"),
         titre=_first(item, "title", "titre", "name"),
         image=_image(item),
         prix_eur=float(prix), km=km, annee=an,
-        carburant=_FUEL.get(fuel, fuel or None),
+        carburant=fuel,
         puissance_kw=_num(_first(item, "powerKw", "powerKW", "leistung")),
         price_rating=_first(item, "priceRating"),
         has_damage=hd if isinstance(hd, bool) else None, hu_ok=hu_ok,
@@ -574,8 +753,15 @@ def fetch_ad(source: str, url: str) -> list[dict]:
     En mode « record » ou « replay » (VERDICT_APIFY_MODE), passe par le corpus enregistre."""
     items = replay.ad(source, url, lambda: _fetch_ad_raw(source, url))
     if source == "kleinanzeigen":
-        return [it for it in items if isinstance(it, dict) and it.get("title")]
-    return [normalize(source, it) for it in items if isinstance(it, dict)]
+        items = [it for it in items if isinstance(it, dict) and it.get("title")]
+    else:
+        items = [normalize(source, it) for it in items if isinstance(it, dict)]
+    ok = same_ad(source, url, items)
+    if items and not ok:
+        autre = items[0].get("url") or "?"
+        raise RuntimeError(f"le site a renvoye une autre annonce ({autre}) que celle demandee ; "
+                           "analyse arretee pour ne pas noter la mauvaise voiture")
+    return ok
 
 
 def _fetch_ad_raw(source: str, url: str) -> list[dict]:
@@ -583,7 +769,13 @@ def _fetch_ad_raw(source: str, url: str) -> list[dict]:
     if source == "kleinanzeigen":
         return fetch_kleinanzeigen_ad(url)
     if source == "leboncoin":
-        # Cet acteur attend des liens en texte simple (et non des objets {"url": ...}).
+        # Acteur de detail d'abord ; l'acteur de recherche en secours, s'il renvoie bien la meme annonce.
+        try:
+            items = _post(LBC_DETAILS, {"urls": [url], "maxItems": 1})
+            if same_ad("leboncoin", url, [normalize("leboncoin", i) for i in items if isinstance(i, dict)]):
+                return items
+        except RuntimeError:
+            pass
         payload = {"startUrls": [url], "maxResults": 1}
     elif source == "lacentrale":
         # Mode detail : description, puissance, proprietaires, historique de prix.
@@ -659,7 +851,7 @@ def search_source(source, make, model, f: dict | None = None,
     payload = _payload(source, make, model, f, max_results)
     items = replay.search(source, make, model, lambda: (
         _post(_ACTORS[source], payload, run_timeout=run_timeout) if run_timeout
-        else _post(_ACTORS[source], payload)))
+        else _post(_ACTORS[source], payload)), f)
     items = [normalize(source, it) for it in items]
     if source == "kleinanzeigen":
         # On ne garde que les pages d'annonce (pas les pages de resultats), dans la limite demandee.

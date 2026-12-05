@@ -124,7 +124,7 @@ def main() -> int:
     # Plan et estimation.
     recherches = [] if a.sans_recherche else [
         (m, s, mk, md) for m in marches for s in sites[m] for mk, md in MODELES[m][: a.modeles]]
-    nouvelles = [r for r in recherches if not deja(r[1], "search", replay.search_key(r[2], r[3]))]
+    nouvelles = [r for r in recherches if not deja(r[1], "search", replay.search_key(r[2], r[3], {}))]
     n_ads = (0 if a.sans_recherche else sum(len(sites[m]) for m in marches) * a.annonces_par_site) + len(liens)
     # Par annonce : la lecture + environ une recherche de comparables nouvelle sur deux sites.
     annonces = len(nouvelles) * a.par_modele + n_ads * (1 + 20)

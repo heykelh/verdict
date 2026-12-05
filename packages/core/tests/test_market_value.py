@@ -93,3 +93,25 @@ def test_noms_carte_grise_siv():
     assert guess_make_model("BMW SERIE 3 320d xDrive") == ("BMW", "320")
     assert guess_make_model("BMW SERIE 3") == ("BMW", None)
     assert guess_make_model("PEUGEOT 308 1.2 PureTech 130") == ("Peugeot", "308")
+
+
+def test_pas_de_melange_de_puissances():
+    """Clio RS 162 kW au milieu de Clio de 55 kW : pas d'estimation plutot qu'un prix faux."""
+    petites = [_c(4000 + 100 * i, 2005, 120000 + 1000 * i, fuel="essence", kw=55, url=f"p{i}") for i in range(30)]
+    rs = _c(21990, 2005, 53000, fuel="essence", kw=134)
+    assert estimate_value(rs, petites, AN) is None
+    # Puissance proche a +/- 35 % : acceptee si les +/- 20 % ne suffisent pas.
+    proches = [_c(15000 + 200 * i, 2005, 60000 + 2000 * i, fuel="essence", kw=105, url=f"r{i}") for i in range(4)]
+    v = estimate_value(rs, petites + proches, AN)
+    assert v is not None and v.n == 4
+
+
+def test_pas_de_melange_de_carburants():
+    diesels = [_c(9000 + 50 * i, 2016, 100000 + 500 * i, fuel="diesel", url=f"d{i}") for i in range(20)]
+    elec = _c(20000, 2016, 50000, fuel="electrique")
+    assert estimate_value(elec, diesels, AN) is None
+
+
+def test_comparables_sans_puissance_toujours_utilises():
+    sans_kw = [_c(9000 + 50 * i, 2016, 100000 + 500 * i, kw=None, url=f"k{i}") for i in range(10)]
+    assert estimate_value(_c(9500, 2016, 100000, kw=110), sans_kw, AN) is not None

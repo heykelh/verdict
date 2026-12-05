@@ -5,6 +5,8 @@ import type { Candidate } from "./types";
 import { enginePenalty, type EngineNote } from "./engines";
 import { identifyEngine, type Identification } from "./powertrain";
 import { isFr } from "./markets";
+
+const fuelElec = (f?: string | null) => /^(electrique|électrique|electric|elektro)/i.test(f || "");
 import { mileageFlag, type MileageFlag } from "./checks";
 import { critAir, type CritAir } from "./critair";
 
@@ -246,6 +248,9 @@ export function bilan(c: Candidate): Bilan {
 
   // Questions à poser au vendeur, tirées des points réellement pertinents.
   const questions: string[] = [];
+  if (fuelElec(c.carburant)) {
+    questions.push("Avez-vous un certificat d'état de la batterie (SoH, capacité restante) de moins de 3 mois ?");
+  }
   if (!moteur.label || moteur.confiance === "probable") {
     questions.push("Quelle est la motorisation exacte (cylindrée, puissance, code moteur sur la carte grise ou le carnet) ?");
   }

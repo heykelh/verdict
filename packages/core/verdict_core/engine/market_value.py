@@ -31,6 +31,7 @@ MIN_VOISINS = 3             # en dessous : pas d'estimation
 DECOTE_AN = 0.09            # repli : decote standard par an (en log, ~ -9 %)
 DECOTE_10K = 0.02           # repli : decote standard par 10 000 km (~ -2 %)
 PUISSANCE_TOL = 0.20        # +/- 20 % de puissance
+PUISSANCE_TOL_MAX = 0.35    # elargi a +/- 35 % s'il manque des comparables, jamais au-dela
 Z_QUARTILE = 0.674          # quartiles d'une loi normale
 
 
@@ -113,15 +114,28 @@ def _pool(target: Candidate, comps: list[Candidate]) -> list[Candidate]:
         seen.add(key)
         pool.append(c)
 
+    # Meme carburant et puissance proche. Si les comparables donnent ces informations mais qu'il
+    # n'y en a pas assez de semblables, on ne melange PAS (une Clio RS de 220 ch comparee a des
+    # Clio de 75 ch donnait une valeur fausse) : mieux vaut « pas d'estimation » qu'un prix faux.
     if target.carburant:
-        same = [c for c in pool if c.carburant == target.carburant]
+        known = [c for c in pool if c.carburant]
+        same = [c for c in known if c.carburant == target.carburant]
         if len(same) >= MIN_VOISINS:
-            pool = same
+            pool = same + [c for c in pool if not c.carburant]
+        elif len(known) >= MIN_VOISINS:
+            return []
     if target.puissance_kw:
-        lo, hi = target.puissance_kw * (1 - PUISSANCE_TOL), target.puissance_kw * (1 + PUISSANCE_TOL)
-        close = [c for c in pool if c.puissance_kw and lo <= c.puissance_kw <= hi]
+        known = [c for c in pool if c.puissance_kw]
+        close: list[Candidate] = []
+        for tol in (PUISSANCE_TOL, PUISSANCE_TOL_MAX):
+            lo, hi = target.puissance_kw * (1 - tol), target.puissance_kw * (1 + tol)
+            close = [c for c in known if lo <= c.puissance_kw <= hi]
+            if len(close) >= MIN_VOISINS:
+                break
         if len(close) >= MIN_VOISINS:
             pool = close
+        elif len(known) >= MIN_VOISINS:
+            return []
 
     if len(pool) >= MIN_VOISINS:
         med = median(c.prix_eur for c in pool)

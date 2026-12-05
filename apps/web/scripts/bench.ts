@@ -52,6 +52,7 @@ async function analyse(ad: AdIn) {
     return out;
   }
   const c: Candidate = ev.data.candidate;
+  out.source = c.source;            // site retenu par l'API (AutoScout24 : France ou étranger selon le vendeur)
   out.titre = c.titre;
   out.lecture = {
     prix: c.prix_eur, km: c.km, annee: c.annee, carburant: c.carburant ?? null, kw: c.puissance_kw ?? null,

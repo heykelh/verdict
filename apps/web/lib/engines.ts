@@ -60,6 +60,8 @@ const S = {
   puretechGarantie: { titre: "Le moteur PureTech profite d'une extension de garantie (10 ans / 175 000 km)", editeur: "Caradisiac", url: "https://www.caradisiac.com/le-moteur-puretech-profite-d-une-extension-de-garantie-208069.htm", date: "03/04/2024", preuve: "officiel" },
   puretechIndemnisation: { titre: "PureTech, réservoir AdBlue : Stellantis a lancé sa plate-forme d'indemnisation", editeur: "L'argus", url: "https://www.largus.fr/actualite-automobile/moteur-1-2-puretech-stellantis-lancera-bientot-une-plate-forme-d-indemnisation-30037499.html", preuve: "officiel" },
   puretechTestAchats: { titre: "Extension de garantie sur les moteurs PureTech", editeur: "Test-Achats", url: "https://www.test-achats.be/mobilite/autos/presse/extension-de-garantie-sur-les-moteurs-puretech", preuve: "enquete" },
+  puretechGen3: { titre: "Stellantis 1.2 PureTech. La nouvelle génération rencontre des soucis d'arbre à cames", editeur: "L'argus", url: "https://www.largus.fr/actualite-automobile/stellantis-1-2-puretech-la-nouvelle-generation-rencontre-des-soucis-d-arbre-a-cames-30039794.html", preuve: "enquete" },
+  puretechGen3Liste: { titre: "Moteur Stellantis 1.2 PureTech : liste des modèles avec courroie et ceux à chaîne", editeur: "Italpassion", url: "https://www.italpassion.fr/guides/moteur-stellantis-1-2-puretech-liste-des-modeles-avec-courroie-et-ceux-a-chaine", preuve: "enquete" },
   bluehdi15: { titre: "Casse chaîne 1.5 BlueHDi : garantie portée à 7 ans / 180 000 km", editeur: "L'argus", url: "https://www.largus.fr/actualite-automobile/casse-chaine-1-5-bluehdi-pas-de-plate-forme-d-indemnisation-pour-le-moment-30038450.html", date: "26/01/2025", preuve: "officiel" },
   adblueClubic: { titre: "AdBlue : les automobilistes européens seront indemnisés (engagement de Stellantis auprès de la Commission européenne)", editeur: "Clubic", url: "https://www.clubic.com/actualite-548006-adblue-apres-le-scandale-les-automobilistes-europeens-seront-indemnises-on-vous-explique.html", date: "22/12/2024", preuve: "officiel" },
   adblueJournalAuto: { titre: "AdBlue : Stellantis lance un plan d'indemnisation européen", editeur: "Journal de l'Automobile", url: "https://journalauto.com/constructeurs/adblue-stellantis-lance-un-plan-dindemnisation-europeen/", preuve: "officiel" },
@@ -105,6 +107,17 @@ export const ENGINES: Omit<EngineNote, "defauts">[] = [
     }],
     vigilance: ["Garantie Stellantis 10 ans / 175 000 km si l'entretien constructeur a été suivi (3 dernières factures exigées)", "Courroie de nouvelle génération montée depuis mi-2022", "Contrôler le niveau d'huile régulièrement"],
     questions: ["La courroie de distribution a-t-elle déjà été remplacée ? À quel kilométrage, et avez-vous la facture ?", "Avez-vous les trois dernières factures d'entretien (nécessaires pour la garantie Stellantis) ?", "Combien d'huile le moteur consomme-t-il entre deux vidanges ?"],
+  },
+  {
+    id: "puretech3", label: "1.2 Turbo / Hybrid 100-136 (Stellantis, EB2 Gen 3 à chaîne)",
+    keywords: ["hybrid 100", "hybrid 136", "hybrid 145", "turbo 100", "eb2lted"], codes: ["EB2LTED"], production: [2023, null],
+    avantages: ["Chaîne de distribution à la place de la courroie à bain d'huile des générations précédentes"],
+    problemes: [{
+      texte: "Soucis de jeunesse d'arbre à cames (usure prématurée pouvant décaler la chaîne) sur les premiers moteurs, corrigés par Stellantis",
+      gravite: "modere", de: 2023, a: 2024, sources: [S.puretechGen3, S.puretechGen3Liste],
+    }],
+    vigilance: ["Vérifier que les mises à jour et campagnes constructeur ont été faites (carnet Stellantis)"],
+    questions: ["Les rappels ou mises à jour constructeur ont-ils été effectués ? Avez-vous le carnet d'entretien Stellantis ?"],
   },
   {
     id: "bluehdi15", label: "1.5 BlueHDi (Stellantis, DV5)",

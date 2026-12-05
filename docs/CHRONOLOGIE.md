@@ -447,6 +447,34 @@ Variables d'environnement :
   et testé. Autres pistes à vérifier sur le corpus : liens AutoScout24 France renvoyés en `autoscout24.com`
   (donc classés Allemagne : coût d'import, comparables allemands), carburant non lu sur AutoScout24,
   date non lue sur La Centrale, écarts extrêmes avec le marché sur La Centrale.
+- **Analyse du corpus réel** (`d869df4` poussé, corpus de 9 annonces envoyé) — constats et corrections :
+  - **Leboncoin renvoyait une AUTRE annonce** que le lien demandé (3 sur 3 : Audi TT, Kia Sportage, Mini
+    au lieu des Clio, 208 et 3008 demandées). Le client aurait reçu le bilan d'une autre voiture.
+    Corrections : (1) garde-fou général, pour tous les sites : l'identifiant de l'annonce lue doit être
+    celui du lien, sinon l'analyse s'arrête avec un message clair ; (2) lecture d'une annonce Leboncoin
+    par un acteur dédié au détail (`silentflow~leboncoin-details-scraper-ppr`, environ 0,70 $ les 1 000),
+    l'acteur de recherche en secours.
+  - **AutoScout24 France classé Allemagne** : les liens sont en `autoscout24.com`. Le pays du vendeur
+    (`location.countryCode`) décide maintenant : FR = annonce française (coût = prix, comparables
+    français), sinon étrangère.
+  - **Carburant non lu** : AutoScout24 écrit « Regular/Gasoline 91 », « Super E10 95 », « Electricity »,
+    et ne le donne pas du tout sur une annonce seule. Lecture tolérante (`norm_fuel`) et, à défaut,
+    déduction depuis le titre et le lien (`fuel_from_text` : « BlueHDi » = diesel, « -gasoline- » = essence…).
+  - **La Centrale (lecture d'une annonce)** : titre complet (modèle commercial + version), vendeur pro lu
+    via `sellerIsPro` (un concessionnaire passait pour un particulier), date de mise en ligne déduite de
+    l'âge affiché, CO2 et poids lus.
+  - **Prix de marché faux par mélange** : une Clio RS de 182 ch était comparée à des Clio de 75 ch
+    (estimation 3 250 € pour 21 990 €). Désormais : même carburant et puissance à ± 20 % (élargie à ± 35 %),
+    sinon **pas d'estimation** plutôt qu'un prix faux. Le carburant est aussi filtré dès la recherche.
+  - **Banc plus fidèle** : la clé d'une recherche enregistrée inclut ses filtres (année, km, carburant) ;
+    la recherche filtrée du prix de marché n'est plus confondue avec la recherche large du corpus.
+  - **Moteur** : voiture électrique reconnue (« Moteur électrique, 213 ch », question sur l'état de la
+    batterie) ; Clio RS (2.0 F4R et 1.6 Turbo M5Mt) ; **1.2 Turbo Hybrid 100/136 de Stellantis (EB2 Gen 3,
+    à chaîne depuis 2023)**, distinct du PureTech à courroie, avec ses soucis de jeunesse d'arbre à cames
+    2023-2024 sourcés (L'argus, Italpassion).
+  - Banc rejoué sur le corpus : moteur identifié pour les 6 annonces lisibles (contre 2 avant) ; les
+    3 annonces Leboncoin enregistrées sont bien refusées (ce n'étaient pas les bonnes).
+  - Tests : 109 au vert (14 nouveaux).
 ---
 
 ## 5. Registre des décisions
@@ -489,6 +517,8 @@ Variables d'environnement :
 | 05/12 | Seule l'analyse de liens est vendue ; admin DMG mis de côté | Demande du client, qui paie pour cette fonction |
 | 05/12 | Tester sur un corpus d'annonces réelles enregistré une fois, puis rejoué sans Apify | Trouver les bugs de lecture et d'analyse sur des centaines de cas pour quelques dollars, une seule fois |
 | 05/12 | Corpus gardé hors Git | Contient des données réelles de vendeurs |
+| 05/12 | Toute annonce lue doit avoir l'identifiant du lien demandé, sinon l'analyse s'arrête | Ne jamais noter la mauvaise voiture |
+| 05/12 | Pas d'estimation de prix plutôt qu'une estimation sur des voitures différentes | Un prix faux est pire qu'une absence de prix pour le client |
 | 05/12 | Pas de « ping » extérieur pour empêcher la veille Render | Render le considère comme un abus de l'offre gratuite ; la vraie solution est l'instance Starter (7 $/mois) |
 
 ---
@@ -532,6 +562,9 @@ Variables d'environnement :
 | 23/11 | BMW « 320 » ou Mercedes « A 180 » introuvables sur les sites français | Ces sites classent par série (« Série 3 », « Classe A ») | Traduction du modèle + contrôle du modèle dans l'annonce |
 | 05/12 | Recherche France : « Failed to fetch » en moins de 5 s | Serveur Render endormi : page d'attente illisible pour le site, un seul nouvel essai après 4 s | Réveil automatique avec voyant, recherche en tâche de fond, délai par site |
 | 05/12 | Analyse d'un lien Leboncoin : HTTP 502 (« Input is not valid: Field input.startUrls ») | L'acteur attend `startUrls` en liste de textes, pas d'objets `{"url"}` (trouvé par le banc d'essai) | Liens envoyés en texte simple + test |
+| 05/12 | Leboncoin : le bilan portait sur une autre voiture que le lien | L'acteur de recherche, avec un lien d'annonce, renvoie une autre annonce | Garde-fou d'identifiant pour tous les sites + acteur de détail Leboncoin |
+| 05/12 | Annonces AutoScout24 France facturées comme des imports | Liens en autoscout24.com, classés Allemagne | Pays du vendeur lu dans l'annonce |
+| 05/12 | Prix de marché d'une Clio RS estimé à 3 250 € | Repli sur toutes les puissances quand il manquait des comparables proches | Pas d'estimation plutôt qu'un mélange de puissances ou de carburants |
 | 05/12 | Voyant « Serveur injoignable » alors que le serveur répondait | Site ouvert depuis www.autoverdicts.fr, adresse absente de `VERDICT_CORS_ORIGINS` (console : « blocked by CORS policy ») | Les 4 adresses autoverdicts + Vercel ajoutées sur Render |
 
 ---

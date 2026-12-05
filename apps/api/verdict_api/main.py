@@ -15,7 +15,7 @@ from verdict_core.adapters.scrapers import apify_mobile
 from verdict_core.adapters.scrapers.registry import gather
 from verdict_core.adapters.scrapers.search_sources import (
     _ACTORS, FR_SOURCES, MARKETS, SITE_TIMEOUT_S, _payload, _post, _posted_date, fetch_ad, market_of,
-    search_all, to_candidate,
+    norm_fuel, refine_source, search_all, to_candidate,
 )
 from verdict_core.cli import run
 from verdict_core.config import settings
@@ -222,7 +222,8 @@ def evaluate_url(req: dict):
     c = to_candidate(items[0])
     if c is None:
         raise HTTPException(status_code=422, detail="Annonce incomplete (prix, km ou annee manquant).")
-    c.source = src
+    # AutoScout24 (.com) : annonce francaise ou etrangere selon le pays du vendeur.
+    c.source = refine_source(src, items[0])
     d = _posted_date(items[0], date.today())
     c.date_annonce = d.isoformat() if d else None
     c.cout_pose_estime_eur = _cout_pose(c)
@@ -261,6 +262,10 @@ def market_value(req: dict):
         raise HTTPException(status_code=422, detail="Marque ou modele non reconnus dans le titre de l'annonce.")
 
     f = {"year_min": annee - 2, "year_max": annee + 2, "km_max": int(km * 1.6 + 20000)}
+    # Meme carburant des la recherche (filtre a la source sur La Centrale, apres lecture ailleurs).
+    carbu = norm_fuel(req.get("carburant"))
+    if carbu:
+        f["fuel_types"] = [carbu]
     marche = req.get("marche")
     if marche not in _MARKET_SOURCES:
         marche = market_of(_source_from_url(req.get("url") or "") or req.get("source"))
@@ -269,7 +274,7 @@ def market_value(req: dict):
     prix = float(req.get("prix_eur") or 0)
     target = Candidate(
         source="cible", url=req.get("url"), titre=req.get("titre"), prix_eur=prix or 1.0,
-        km=km, annee=annee, carburant=req.get("carburant"),
+        km=km, annee=annee, carburant=carbu,
         puissance_kw=int(req["puissance_kw"]) if req.get("puissance_kw") else None,
     )
     v = estimate_value(target, comps)
@@ -277,7 +282,8 @@ def market_value(req: dict):
             "criteres": f"{make} {model}, {annee - 2} a {annee + 2}, jusqu'a {f['km_max']:,} km".replace(",", " ")}
     if v is None:
         return {**base, "estimate": None, "n": len({(c.annee, c.km, c.prix_eur) for c in comps}),
-                "message": "Pas assez d'annonces comparables en ligne pour estimer un prix fiable."}
+                "message": ("Pas assez d'annonces comparables en ligne (meme carburant, puissance proche, "
+                            "annee et kilometrage voisins) pour estimer un prix fiable.")}
     ecart = round((prix - v.estimate) / v.estimate * 100, 1) if prix > 0 else None
     return {
         **base, "estimate": v.estimate, "low": v.low, "high": v.high, "n": v.n,

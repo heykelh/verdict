@@ -129,14 +129,74 @@ def test_delai_transmis_a_apify(monkeypatch):
     assert vu["url"].endswith("&timeout=180") and vu["timeout"] == 200
 
 
-def test_lecture_annonce_leboncoin_liens_en_texte(monkeypatch):
-    sent = {}
+def test_lecture_annonce_leboncoin_acteur_de_detail_puis_secours(monkeypatch):
+    autre = {**LBC, "url": "https://www.leboncoin.fr/ad/voitures/3308547368", "listingId": "3308547368",
+             "title": "Audi TT 3.2 V6"}
+    detail = {"id": 3221718473, "url": LBC["url"], "subject": "Renault Clio IV 0.9 TCe 90", "price": [7490],
+              "ownerType": "pro", "firstPublicationDate": RECENT + "T10:00:00Z",
+              "attributes": [{"key": "brand", "value": "Renault"}, {"key": "model", "value": "Clio"},
+                             {"key": "regdate", "value": "2014"}, {"key": "mileage", "value": "98000"},
+                             {"key": "fuel", "value": "1", "value_label": "Essence"},
+                             {"key": "horse_power_din", "value": "90"}]}
+    appels = []
 
-    def fake_post(actor, payload, timeout=300):
-        sent.update(payload=payload)
-        return [LBC]
+    def run(reponses):
+        appels.clear()
 
-    monkeypatch.setattr(ss, "_post", fake_post)
-    items = ss.fetch_ad("leboncoin", LBC["url"])
-    assert sent["payload"]["startUrls"] == [LBC["url"]]          # pas [{"url": ...}] : refuse par l'acteur
-    assert ss.to_candidate(items[0]).prix_eur == 7490
+        def fake_post(actor, payload, timeout=300):
+            appels.append((actor, payload))
+            return reponses[actor]
+        monkeypatch.setattr(ss, "_post", fake_post)
+        return ss.fetch_ad("leboncoin", LBC["url"])
+
+    # 1. L'acteur de detail renvoie la bonne annonce : elle est lue (format detail).
+    c = ss.to_candidate(run({ss.LBC_DETAILS: [detail]})[0])
+    assert (c.prix_eur, c.km, c.annee, c.carburant, c.puissance_kw) == (7490, 98000, 2014, "essence", 66)
+    assert appels[0] == (ss.LBC_DETAILS, {"urls": [LBC["url"]], "maxItems": 1})
+    # 2. Il renvoie une autre annonce : secours par l'acteur de recherche, liens en texte simple.
+    items = run({ss.LBC_DETAILS: [autre], ss._ACTORS["leboncoin"]: [LBC]})
+    assert appels[1][1]["startUrls"] == [LBC["url"]] and ss.to_candidate(items[0]).prix_eur == 7490
+    # 3. Les deux renvoient une autre annonce : erreur claire, jamais la mauvaise voiture.
+    import pytest
+    with pytest.raises(RuntimeError, match="autre annonce"):
+        run({ss.LBC_DETAILS: [autre], ss._ACTORS["leboncoin"]: [autre]})
+
+
+def test_identifiants_d_annonce():
+    assert ss.ad_id("leboncoin", "https://www.leboncoin.fr/ad/voitures/3318437914?utm=x") == "3318437914"
+    assert ss.ad_id("lacentrale", "https://www.lacentrale.fr/auto-occasion-annonce-69120540343.html") == "69120540343"
+    u = "https://www.autoscout24.com/offers/renault-clio-gasoline-black-975b7c76-059f-46bd-814f-4c05bd9b710f"
+    assert ss.ad_id("autoscout24_fr", u) == "975b7c76-059f-46bd-814f-4c05bd9b710f"
+    assert ss.ad_id("mobile_de", "https://suchen.mobile.de/fahrzeuge/details.html?id=412345678&lang=de") == "412345678"
+    assert ss.ad_id("kleinanzeigen", "https://www.kleinanzeigen.de/s-anzeige/bmw-320d/3012345678-216-1234") == "3012345678"
+
+
+def test_autoscout24_pays_du_vendeur():
+    assert ss.refine_source("autoscout24", {"location": {"countryCode": "FR"}}) == "autoscout24_fr"
+    assert ss.refine_source("autoscout24", {"location": {"countryCode": "DE"}}) == "autoscout24"
+    assert ss.refine_source("autoscout24", {}) == "autoscout24"
+    assert ss.refine_source("leboncoin", {"location": {"countryCode": "DE"}}) == "leboncoin"
+
+
+def test_carburants_des_sites():
+    for raw, attendu in [("Regular/Gasoline 91", "essence"), ("Super E10 95", "essence"), ("Electricity", "electrique"),
+                         ("Electric/Gasoline", "hybride"), ("PLUGIN_HYBRID", "hybride"), ("1", "essence"),
+                         ("Diesel", "diesel"), ("LPG", "gpl"), ("", None), (None, None)]:
+        assert ss.norm_fuel(raw) == attendu, raw
+    assert ss.fuel_from_text("Peugeot 3008 2.0 BlueHDi S&S 150") == "diesel"
+    assert ss.fuel_from_text("https://www.autoscout24.com/offers/peugeot-208-hybrid-110-ch-electric-gasoline-black") == "hybride"
+    assert ss.fuel_from_text("Renault Clio Phase 3 182CH", "https://x/renault-clio-182ch-gasoline-black") == "essence"
+
+
+def test_la_centrale_mode_detail():
+    item = {"classifiedId": "69120540343", "url": "https://www.lacentrale.fr/auto-occasion-annonce-69120540343.html",
+            "title": "RENAULT CLIO IV RS phase 2", "make": "RENAULT", "model": "CLIO", "commercialModel": "CLIO 4 RS",
+            "versionLabel": "IV (2) 1.6 TURBO 220 RS TROPHY EDC", "price": 18490, "mileage": 85493, "year": "2018",
+            "energy": "ESSENCE", "powerDin": 220, "sellerType": "CONCESSIONNAIRE", "sellerIsPro": True,
+            "displayedAgeDays": 3, "scrapedAt": "2026-12-05T14:57:01.742Z", "nbOfOwners": 3,
+            "images": ["https://pictures.lacentrale.fr/a.jpg"], "co2Combined": 135, "weightKg": 1204}
+    c = ss.to_candidate(ss.normalize("lacentrale", item))
+    assert c.titre == "RENAULT CLIO 4 RS IV (2) 1.6 TURBO 220 RS TROPHY EDC"
+    assert c.seller_type == "dealer" and c.puissance_kw == 162 and c.previous_owners == 3
+    assert c.co2_gkm == 135 and c.masse_kg == 1204
+    assert ss.normalize("lacentrale", item)["publishedAt"] == "2026-12-02"

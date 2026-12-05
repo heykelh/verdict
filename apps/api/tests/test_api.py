@@ -175,3 +175,14 @@ def test_recherche_en_tache_de_fond(monkeypatch):
 def test_recherche_inconnue_404():
     r = client.get("/search/status/inexistante")
     assert r.status_code == 404 and "redemarre" in r.json()["detail"]
+
+
+def test_autoscout24_com_vendeur_francais(monkeypatch):
+    item = {"url": "https://www.autoscout24.com/offers/peugeot-3008-diesel-white-946d4a59-d9ae-40d7-b986-ba8798c9fc7d",
+            "id": "946d4a59-d9ae-40d7-b986-ba8798c9fc7d", "title": "Peugeot 3008 2.0 BlueHDi 150",
+            "price": 12990, "mileageKm": 129900, "firstRegistration": "06/2018", "fuelType": None, "powerKw": 111,
+            "make": "Peugeot", "model": "3008", "location": {"countryCode": "FR"}, "createdAt": "2026-12-05T12:00:00Z"}
+    monkeypatch.setattr(main, "fetch_ad", lambda source, url: [item])
+    c = client.post("/evaluate-url", json={"url": item["url"]}).json()["candidate"]
+    assert c["source"] == "autoscout24_fr" and c["cout_pose_estime_eur"] == 12990
+    assert c["carburant"] == "diesel"                      # deduit de « BlueHDi » et du lien

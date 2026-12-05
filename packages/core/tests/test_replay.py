@@ -63,3 +63,12 @@ def test_production_par_defaut_n_ecrit_rien(corpus, monkeypatch):
     monkeypatch.setattr(ss, "_post", lambda *a, **k: [AD])
     ss.fetch_ad("leboncoin", AD["url"])
     assert replay.mode() == "live" and not any(corpus.iterdir())
+
+
+def test_cle_change_si_la_facon_d_interroger_change():
+    a = replay.search_key("Opel", "Corsa", {"fuel_types": ["electrique"]}, {"make": "Opel", "model": "Corsa"})
+    b = replay.search_key("Opel", "Corsa", {"fuel_types": ["electrique"]},
+                          {"make": "Opel", "model": "Corsa", "fuelType": "electric"})
+    c = replay.search_key("Opel", "Corsa", {}, {"make": "Opel", "model": "Corsa",
+                                                "proxyConfiguration": {"useApifyProxy": True}})
+    assert a != b and a == c and a.startswith("opel__corsa__")

@@ -510,6 +510,22 @@ Variables d'environnement :
   - Tests : 113 au vert.
   - Prix de marché à réenregistrer : les recherches de comparables ont de nouveaux filtres (carburant,
     puissance), donc de nouvelles clés dans le corpus.
+- **Troisième passage, corpus complet** (`77e5e89`) : 46 lues sur 48 (mêmes 2 annonces disparues),
+  **prix de marché 42 sur 46 (91 %)**, moteur non identifié 7 (contre 18). Le filtre de puissance de
+  mobile.de (`pw=min:max`) est vérifié : les comparables reçus sont tous dans la plage demandée.
+  - **AutoScout24 et mobile.de renvoyaient encore tous les carburants** pour un hybride ou une électrique
+    (Corsa-e : 2 comparables ; A 180 hybride : 1). mobile.de : carburant ajouté en paramètre de recherche
+    (`ft=DIESEL`, `ft=ELECTRICITY`, `ft=HYBRID`…). AutoScout24 : le filtre `fuelType` était bien envoyé
+    mais le banc rejouait une recherche enregistrée avant son ajout (même clé).
+  - **Clé de recherche du corpus = ce qui est réellement envoyé au site** (et non plus les seuls filtres) :
+    quand la façon d'interroger un site change, la recherche est refaite au lieu de rejouer une réponse
+    périmée. Les recherches Leboncoin, La Centrale et Kleinanzeigen déjà enregistrées restent reprises
+    (leur interrogation n'a pas changé) ; celles d'AutoScout24 et de mobile.de sont à racheter une fois.
+  - Moteurs : VW 1.4 16V 75/80 ch, 1.6 MPI 102 ch, 1.6 FSI 115 ch.
+  - Écarts extrêmes restants : BMW 320d de 307 000 km (+80 %), Golf 7 1.4 TSI de 2013 (+68 %), BMW E30
+    de 1989 (-52 %, voiture de collection), Golf 6, E46, Corsa CDTI de 340 000 km : voitures très
+    kilométrées ou anciennes, prix réellement dispersés ; pas de correction, écart affiché tel quel.
+  - Tests : 114 au vert.
 ---
 
 ## 5. Registre des décisions

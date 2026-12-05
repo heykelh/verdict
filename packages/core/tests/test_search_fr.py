@@ -217,7 +217,8 @@ def test_leboncoin_recherche_vide_reessayee(monkeypatch):
 def test_filtres_carburant_et_puissance_a_la_source():
     f = {"fuel_types": ["electrique"], "kw_min": 65, "kw_max": 136}
     assert ss._payload("autoscout24", "Opel", "Corsa", f, 20)["fuelType"] == "electric"
-    assert ss._payload("mobile_de", "BMW", "320", f, 20)["searchParams"] == "pw=65:136"
+    assert ss._payload("mobile_de", "BMW", "320", f, 20)["searchParams"] == "pw=65:136&ft=ELECTRICITY"
+    assert ss._payload("mobile_de", "BMW", "320", {"fuel_types": ["hybride"]}, 20)["searchParams"] == "ft=HYBRID&ft=HYBRID_DIESEL"
     lc = ss._payload("lacentrale", "Renault", "Clio", {"fuel_types": ["gpl"], "kw_min": 65, "kw_max": 136}, 20)
     assert "energies" not in lc and lc["powerDINMin"] == 88 and lc["powerDINMax"] == 185
     assert ss.norm_fuel("BIO_ESSENCE_GPL") == "gpl" and ss.fuel_from_text("Dacia Sandero 1.0 ECO-G 100") == "gpl"

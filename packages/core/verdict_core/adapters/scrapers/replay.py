@@ -59,11 +59,15 @@ def ad_key(url: str) -> str:
     return hashlib.sha1(clean_url(url).encode("utf-8")).hexdigest()[:16]
 
 
-def search_key(make: str, model: str, f: dict | None = None) -> str:
-    """Cle d'une recherche. Les filtres envoyes au site (annee, km, carburant...) en font partie :
-    une recherche filtree (prix de marche) n'est pas confondue avec une recherche large."""
+def search_key(make: str, model: str, f: dict | None = None, payload: dict | None = None) -> str:
+    """Cle d'une recherche. Ce qui est reellement envoye au site (payload) en fait partie : une
+    recherche filtree n'est pas confondue avec une recherche large, et si la facon d'interroger un
+    site change (nouveau filtre), la recherche est refaite au lieu de rejouer l'ancienne reponse."""
     key = f"{_slug(make)}__{_slug(model)}" or "vide"
-    crit = {k: v for k, v in sorted((f or {}).items()) if v not in (None, "", [], 0) and k != "days_max"}
+    if payload is not None:
+        crit = {k: v for k, v in payload.items() if k != "proxyConfiguration"}
+    else:
+        crit = {k: v for k, v in sorted((f or {}).items()) if v not in (None, "", [], 0) and k != "days_max"}
     if crit:
         key += "__" + hashlib.sha1(json.dumps(crit, sort_keys=True, default=str).encode()).hexdigest()[:8]
     return key
@@ -109,10 +113,21 @@ def ad(source: str, url: str, live: Callable[[], list]) -> list:
     return _through(_path(source, "ads", ad_key(url)), {"url": url, "source": source}, live, missing)
 
 
-def search(source: str, make: str, model: str, live: Callable[[], list], f: dict | None = None) -> list:
+# Sites dont la facon d'interroger n'a pas change depuis les cles par filtres (05/12/2026) : leurs
+# recherches deja enregistrees restent valables et ne sont pas rachetees.
+_LEGACY_OK = {"leboncoin", "lacentrale", "kleinanzeigen"}
+
+
+def search(source: str, make: str, model: str, live: Callable[[], list], f: dict | None = None,
+           payload: dict | None = None) -> list:
     """Reponse brute de l'acteur pour une recherche marque + modele (+ filtres). Absente en rejeu : vide."""
-    return _through(_path(source, "search", search_key(make, model, f)),
-                    {"make": make, "model": model, "source": source, "filtres": f or {}}, live, lambda: [])
+    path = _path(source, "search", search_key(make, model, f, payload))
+    if payload is not None and source in _LEGACY_OK and mode() != "live" and not path.exists():
+        old = _path(source, "search", search_key(make, model, f))
+        if old.exists():
+            path = old
+    return _through(path, {"make": make, "model": model, "source": source, "filtres": f or {}},
+                    live, lambda: [])
 
 
 def corpus_ads() -> list[dict]:

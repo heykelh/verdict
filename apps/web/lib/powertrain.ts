@@ -155,6 +155,12 @@ const RULES: Rule[] = [
   // --- Groupe Volkswagen ---
   { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2017, NOW], kw: [95, 111], ids: ["tsi15"],
     label: "1.5 TSI evo (EA211 evo)", why: "Essence de 130 à 150 ch depuis 2017 dans le groupe VW : 1.5 TSI evo." },
+  { make: /volkswagen|vw|audi|seat|skoda/, fuel: "essence", years: [1997, 2012], kw: [54, 60], ids: [], seul: true,
+    label: "1.4 16V 75 / 80 ch (atmosphérique)", why: "Essence de 75 à 80 ch dans le groupe VW avant 2013 : 1.4 16V atmosphérique, sans turbo (aucun diesel VW n'a cette puissance)." },
+  { make: /volkswagen|vw|audi|seat|skoda/, fuel: "essence", years: [1996, 2013], kw: [74, 76], ids: [],
+    label: "1.6 MPI 102 ch (atmosphérique, courroie)", why: "Essence de 102 ch dans le groupe VW jusqu'en 2013 : 1.6 MPI 8 soupapes, simple et robuste." },
+  { make: /volkswagen|vw|audi|seat|skoda/, fuel: "essence", years: [2003, 2009], kw: [84, 86], ids: [],
+    label: "1.6 FSI 115 ch (injection directe)", why: "Essence de 115 ch dans le groupe VW de 2003 à 2009 : 1.6 FSI à injection directe (encrassement des soupapes d'admission à surveiller)." },
   { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2008, 2019], kw: [88, 118], ids: ["tsi14"],
     label: "1.4 TSI", why: "Essence de 122 à 160 ch de 2008 à 2019 dans le groupe VW : 1.4 TSI (EA111 jusqu'en 2013, puis EA211)." },
   { make: /volkswagen|vw|audi|seat|skoda|cupra/, fuel: "essence", years: [2015, NOW], kw: [44, 85], ids: ["ea211"],

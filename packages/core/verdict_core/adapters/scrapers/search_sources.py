@@ -609,9 +609,18 @@ def _payload(source, make, model, f: dict, max_results):
         if f.get("km_max"): p["mileageMax"] = f["km_max"]
         if f.get("days_max"):
             p["postedWithinDays"] = f["days_max"]
+        # Filtres passes en parametres de recherche mobile.de : puissance en kW (« pw=min:max ») et
+        # carburant (« ft=... ») ; sans eux, mobile.de renvoie tous les carburants et il reste peu de
+        # comparables pour un diesel, un hybride ou une electrique.
+        params = []
         if f.get("kw_min") or f.get("kw_max"):
-            # Puissance en kW filtree par mobile.de lui-meme (parametre de recherche « pw=min:max »).
-            p["searchParams"] = f"pw={f.get('kw_min') or ''}:{f.get('kw_max') or ''}"
+            params.append(f"pw={f.get('kw_min') or ''}:{f.get('kw_max') or ''}")
+        mob_ft = {"essence": ["PETROL"], "diesel": ["DIESEL"], "electrique": ["ELECTRICITY"],
+                  "hybride": ["HYBRID", "HYBRID_DIESEL"], "gpl": ["LPG"], "gnv": ["CNG"]}
+        for ft in f.get("fuel_types") or []:
+            params += [f"ft={v}" for v in mob_ft.get(ft, [])]
+        if params:
+            p["searchParams"] = "&".join(params)
         return p
     if source in ("autoscout24", "autoscout24_fr"):
         # AutoScout24 : Allemagne (D) ou France (F), occasions, les plus recentes d'abord
@@ -875,7 +884,7 @@ def search_source(source, make, model, f: dict | None = None,
             got = call()
         return got
 
-    items = replay.search(source, make, model, live, f)
+    items = replay.search(source, make, model, live, f, payload)
     items = [normalize(source, it) for it in items]
     if source == "kleinanzeigen":
         # On ne garde que les pages d'annonce (pas les pages de resultats), dans la limite demandee.

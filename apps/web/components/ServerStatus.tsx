@@ -1,6 +1,7 @@
 "use client";
 // Voyant du serveur d'analyse : vert prêt, orange réveil en cours, rouge injoignable (avec
 // « Réessayer », qui relance le réveil : un serveur Render endormi n'a pas besoin d'être redémarré).
+import { useEffect, useState } from "react";
 import { SERVER_LABEL, type ServerState } from "@/lib/server";
 
 const COLORS: Record<ServerState, string> = {
@@ -14,6 +15,14 @@ export default function ServerStatus({
   state, onRetry, variant = "site",
 }: { state: ServerState; onRetry: () => void; variant?: "site" | "admin" }) {
   const color = COLORS[state];
+  // Compteur pendant le réveil, pour voir que ça avance.
+  const [sec, setSec] = useState(0);
+  useEffect(() => {
+    if (state !== "reveil") { setSec(0); return; }
+    const t0 = Date.now();
+    const id = window.setInterval(() => setSec(Math.round((Date.now() - t0) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [state]);
   const admin = variant === "admin";
   return (
     <div
@@ -34,7 +43,7 @@ export default function ServerStatus({
           animation: state === "reveil" || state === "verif" ? "srvpulse 1.2s ease-in-out infinite" : "none",
         }}
       />
-      <span>{SERVER_LABEL[state]}</span>
+      <span>{SERVER_LABEL[state]}{state === "reveil" && sec > 0 ? ` ${sec} s` : ""}</span>
       {state === "injoignable" && (
         <button
           type="button"

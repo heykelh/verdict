@@ -426,7 +426,7 @@ export default function MarketSearch({ market }: { market: Market }) {
     try {
       // 1. Serveur réveillé (jusqu'à 2 minutes si Render dormait).
       if (!(await ensureServer(setServer))) {
-        throw new Error("le serveur d'analyse ne répond pas depuis 2 minutes. Vérifie son état sur Render (Events, Logs), puis clique sur Réessayer à côté du voyant");
+        throw new Error("le serveur d'analyse ne répond pas depuis 5 minutes. Vérifie son état sur Render (Events, Logs), puis clique sur Réessayer à côté du voyant");
       }
       // 2. Lancement de la recherche : le serveur répond tout de suite avec un numéro.
       const post = (path: string) => fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
@@ -588,7 +588,7 @@ export default function MarketSearch({ market }: { market: Market }) {
       {loading && (
         <div style={{ ...panel, textAlign: "center" }}>
           <div style={{ fontFamily: '"Anton", sans-serif', fontSize: 16, color: INK, marginBottom: 10 }}>
-            {server === "reveil" ? "Reveil du serveur (jusqu'a 1 minute)..." : progress ? `Recherche en cours, ${elapsed} s` : LOAD_MSGS[msgIdx]}
+            {server === "reveil" ? "Reveil du serveur (1 a 3 minutes apres une pause)..." : progress ? `Recherche en cours, ${elapsed} s` : LOAD_MSGS[msgIdx]}
           </div>
           <div style={{ position: "relative", height: 10, background: "#d8cba0", border: `2px solid ${INK}`, borderRadius: 3, overflow: "hidden" }}>
             <div style={{ position: "absolute", top: 0, bottom: 0, width: "45%", background: GOLD, animation: "dmg-slide 1.2s linear infinite" }} />

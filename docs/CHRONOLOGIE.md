@@ -403,6 +403,10 @@ Variables d'environnement :
   par site, site trop lent dans « Sites indisponibles ».
 - Reste à faire : Manual Deploy Render ; vérifier une recherche France réelle (temps par site, coût dans
   Conso Apify).
+- Retour du propriétaire : le réveil prend « largement plus d'une minute ». Notre API démarre en moins
+  d'une seconde (mesuré) : le temps vient du démarrage de la machine chez Render (offre gratuite,
+  0,1 CPU). Attente portée à 5 minutes (au lieu de 2), compteur de secondes dans le voyant, textes
+  « 1 à 3 minutes après une pause ». Seul remède complet : instance Starter (7 $/mois, plus de veille).
 
 ---
 
@@ -443,6 +447,7 @@ Variables d'environnement :
 | 05/12 | Réveil automatique du serveur + voyant, plutôt qu'un bouton « redémarrer Render » | Un serveur endormi se réveille à la première requête ; redémarrer ne va pas plus vite, coupe les recherches en cours et demanderait une clé API Render (contrôle total du compte) dans Vercel |
 | 05/12 | Recherche en tâche de fond avec avancement par site | Plus de longue connexion qui peut être coupée ; on voit quel site est lent |
 | 05/12 | 3 minutes au plus par site, passage Apify arrêté au-delà | Un site lent ne bloque plus les autres et ne coûte plus au-delà |
+| 05/12 | Pas de « ping » extérieur pour empêcher la veille Render | Render le considère comme un abus de l'offre gratuite ; la vraie solution est l'instance Starter (7 $/mois) |
 
 ---
 

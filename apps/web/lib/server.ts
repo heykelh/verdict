@@ -1,7 +1,8 @@
 // Réveil et disponibilité de l'API (Render, offre gratuite).
 //
-// Render met le serveur en veille après 15 minutes sans requête et met environ une minute à le
-// relancer. Pendant ce réveil, Render renvoie au navigateur une page d'attente que le site ne peut
+// Render met le serveur en veille après 15 minutes sans requête. Le relancer prend en pratique
+// 1 à 3 minutes (parfois plus) : c'est le démarrage de la machine chez Render, pas notre code,
+// qui démarre en moins d'une seconde. Pendant ce réveil, Render renvoie au navigateur une page d'attente que le site ne peut
 // pas lire : un appel direct échoue alors en quelques secondes (« Failed to fetch »).
 // On interroge donc /health toutes les 3 secondes jusqu'à ce que le serveur réponde, avant de
 // lancer une recherche ou une analyse. Pas besoin de « redémarrer » : chaque appel le réveille.
@@ -13,7 +14,7 @@ export type ServerState = "verif" | "reveil" | "pret" | "injoignable";
 
 export const SERVER_LABEL: Record<ServerState, string> = {
   verif: "Vérification du serveur…",
-  reveil: "Réveil du serveur (jusqu'à 1 minute)…",
+  reveil: "Réveil du serveur (1 à 3 minutes après une pause)…",
   pret: "Serveur prêt",
   injoignable: "Serveur injoignable",
 };
@@ -34,8 +35,8 @@ export async function pingHealth(ms = 6000): Promise<boolean> {
   }
 }
 
-/** Attend que le serveur réponde (2 minutes au plus). `onState` suit l'avancement. */
-export async function waitServer(onState?: (s: ServerState) => void, maxMs = 120000): Promise<boolean> {
+/** Attend que le serveur réponde (5 minutes au plus). `onState` suit l'avancement. */
+export async function waitServer(onState?: (s: ServerState) => void, maxMs = 300000): Promise<boolean> {
   onState?.("verif");
   if (await pingHealth()) { onState?.("pret"); return true; }
   onState?.("reveil");

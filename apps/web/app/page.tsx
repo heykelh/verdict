@@ -439,8 +439,8 @@ export default function Home() {
     // Serveur réveillé d'abord (Render gratuit dort après 15 minutes sans requête).
     if (!(await ensureServer(setServer))) {
       setErr({ title: "Serveur d'analyse injoignable",
-        explain: "Le serveur ne répond pas depuis 2 minutes. Il est peut-être en maintenance : réessayez dans quelques minutes.",
-        raw: `${stamp}\nGET ${API}/health\nPas de réponse pendant 2 minutes.` });
+        explain: "Le serveur ne répond pas depuis 5 minutes. Il est peut-être en maintenance : réessayez dans quelques minutes.",
+        raw: `${stamp}\nGET ${API}/health\nPas de réponse pendant 5 minutes.` });
       setLoading(false);
       return;
     }
@@ -510,7 +510,7 @@ export default function Home() {
               <UrlForm url={url} setUrl={setUrl} onSubmit={analyse} loading={loading} inputRef={inputRef} showExample />
               {server !== "pret" && server !== "verif" && <ServerStatus state={server} onRetry={recheckServer} />}
               {loading
-                ? <p className="lc-status mono" aria-live="polite">{server === "reveil" ? "réveil du serveur d'analyse (jusqu'à 1 minute)" : "lecture de l'annonce, puis calcul du bilan"}<i /></p>
+                ? <p className="lc-status mono" aria-live="polite">{server === "reveil" ? "réveil du serveur d'analyse (1 à 3 minutes après une pause)" : "lecture de l'annonce, puis calcul du bilan"}<i /></p>
                 : <p className="lc-small">Gratuit, sans inscription. Fonctionne avec Leboncoin, La Centrale, AutoScout24, mobile.de et Kleinanzeigen.</p>}
               {err && <ErrorBox err={err} />}
             </div>

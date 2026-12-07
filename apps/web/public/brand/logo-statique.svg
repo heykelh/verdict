@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 194" width="120" height="194">
+  <title>AutoVerdicts</title>
+  <!-- Logo AutoVerdicts : un A en haut, un V en bas, une autoroute au milieu,
+       et trois feux tricolores à la place des pointillés de la route.
+       Modifiable dans Illustrator, Figma ou Inkscape : chaque élément a un identifiant. -->
+  <g id="lettres" fill="#101823">
+    <!-- A : deux jambages et une pointe ; ses pieds descendent sur l'autoroute -->
+    <path id="A" d="M52.5 4 L67.5 4 L107 90 L91.5 90 L60 20.5 L28.5 90 L13 90 Z"/>
+    <!-- V : deux branches qui partent du bord bas de l'autoroute et se rejoignent en bas -->
+    <path id="V" d="M13 104 L28.5 104 L60 173.5 L91.5 104 L107 104 L67.5 190 L52.5 190 Z"/>
+  </g>
+  <g id="autoroute" fill="#101823">
+    <!-- Bord haut : c'est aussi la barre du A. Bord bas : la base du V. Ils dépassent comme une route. -->
+    <rect id="bord-haut" x="0" y="70" width="120" height="7" rx="3.5"/>
+    <rect id="bord-bas" x="0" y="104" width="120" height="7" rx="3.5"/>
+  </g>
+  <g id="feux">
+    <circle id="feu-rouge" cx="38" cy="90.5" r="6" fill="#E5483B"/>
+    <circle id="feu-orange" cx="60" cy="90.5" r="6" fill="#F2A32E"/>
+    <circle id="feu-vert" cx="82" cy="90.5" r="6" fill="#2FB67C"/>
+  </g>
+</svg>

@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 // sinon la page de connexion du navigateur ne peut pas s'afficher correctement.
 // Identifiants : variables Vercel BASIC_AUTH_USER et BASIC_AUTH_PASS.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico|brand/).*)"],
 };
 
 // Comparaison en temps constant : ne révèle pas, par le temps de réponse, combien de caractères sont justes.

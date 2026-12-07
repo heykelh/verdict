@@ -7,6 +7,7 @@ import { CONFIANCE_LABEL } from "@/lib/powertrain";
 import { srcNom, isFr } from "@/lib/markets";
 import EngineAI, { type EngineAIInput } from "@/components/EngineAI";
 import { LogoMark } from "@/components/Logo";
+import { FeuTricolore, Route, MiniFeux, Crans, Compteur, feu, useInView, VIZ_CSS } from "@/components/ScoreViz";
 import { coutsFrance, REGIONS, type Fourchette } from "@/lib/couts";
 
 // État de l'estimation du prix de marché, lancée juste après l'analyse (annonces comparables en direct).
@@ -41,7 +42,10 @@ const CSS = `
 .rp{--line:#24344A;--track:#1D2B3D;--panel:#142030;--chalk:#E6EDF5;--fog:#8A98AD;--signal:#4FC3E8;
   --good:#3CCFA0;--mid:#F2B63D;--low:#EF6B5B;color:var(--chalk);font-family:'Inter',system-ui,sans-serif}
 .rp *{box-sizing:border-box}
-.rp-top{display:grid;grid-template-columns:auto 1fr auto;gap:40px;align-items:center}
+.rp-top{display:grid;grid-template-columns:auto 1fr auto;gap:36px;align-items:start}
+.rp-top>.sv-feu{margin-top:34px}
+.rp-score{font-family:'Cascadia Mono',ui-monospace,monospace;font-size:64px;letter-spacing:-.06em;line-height:1;margin:2px 0 10px;font-variant-numeric:tabular-nums}
+.rp-score small{font-size:24px;color:var(--fog);margin-left:4px}
 .rp-dial{position:relative;display:inline-grid;place-items:center;flex:none}
 .rp-dial svg{display:block}
 .rp-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
@@ -151,31 +155,6 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.rp-arc.anim{animation:none}}
 `;
 
-function Dial({ value, size, stroke, animate, delay = 0 }: { value: number | null; size: number; stroke: number; animate: boolean; delay?: number }) {
-  const r = (size - stroke) / 2;
-  const C = 2 * Math.PI * r;
-  const off = value === null ? C : C * (1 - value / 20);
-  const big = size > 140;
-  return (
-    <div className="rp-dial" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke}
-          strokeDasharray={value === null ? "2 7" : undefined} />
-        {value !== null && (
-          <circle className={animate ? "rp-arc anim" : "rp-arc"} cx={size / 2} cy={size / 2} r={r} fill="none"
-            stroke={tone(value)} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={C} strokeDashoffset={off}
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
-            style={{ ["--c" as string]: C, animationDelay: `${delay}ms` } as React.CSSProperties} />
-        )}
-      </svg>
-      <div className="rp-num">
-        {value === null
-          ? <span style={{ fontSize: big ? 44 : 32, color: "var(--fog)" }}>?</span>
-          : <span><span style={{ fontSize: big ? 62 : 38 }}>{value}</span><small style={{ fontSize: big ? 22 : 16 }}>/20</small></span>}
-      </div>
-    </div>
-  );
-}
 
 // Espace insécable avant ? : ; ! (typographie française, évite les signes orphelins en fin de ligne).
 const nb = (s: string) => s.replace(/ ([?:;!])/g, " $1");
@@ -257,7 +236,11 @@ html body .rp{--line:#D3DAE3;--track:#E4E9EF;--panel:#F4F6F9;--chalk:#101823;--f
 .rp-dials{grid-template-columns:repeat(4,1fr)!important;padding:18px 10px!important}
 .rp-two{grid-template-columns:1fr 1fr!important;gap:28px!important}
 .rp-row{grid-template-columns:200px 1fr!important}
-.rp-row,.rp-bar,.rp-cell,.rp-eng,.rp-check,.rp-list li{break-inside:avoid}
+.rp-row,.rp-bar,.rp-cell,.rp-eng,.rp-check,.rp-list li,.sv-carte{break-inside:avoid}
+.sv-carte,.sv-crans i,.sv-lampe{animation:none!important}
+.sv-trace,.sv-voiture{animation:none!important}
+.sv-cartes{grid-template-columns:1fr 1fr!important;gap:10px!important}
+.sv-feu{background:#1B2330!important}
 .rp-srcs a,.rp-comps a{color:var(--signal)}
 .rp-srcs a::after,.rp-comps a::after{content:" — " attr(href);color:var(--fog);font-size:10.5px;word-break:break-all}
 `;
@@ -266,8 +249,11 @@ html body .rp{--line:#D3DAE3;--track:#E4E9EF;--panel:#F4F6F9;--chalk:#101823;--f
 // Désactivée pour l'exemple de la page d'accueil, affiché à chaque visite.
 // premium : affiche la valeur de marché estimée (offre Premium, outil DMG). Sinon, le bilan est
 // calculé sans elle et un encart indique qu'elle fait partie de l'offre Premium.
-export default function Report({ c: input, animate = true, market, engineAI = false, premium = false }: { c: Candidate; animate?: boolean; market?: MarketState; engineAI?: boolean; premium?: boolean }) {
+export default function Report({ c: input, market, engineAI = false, premium = false }: { c: Candidate; animate?: boolean; market?: MarketState; engineAI?: boolean; premium?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  // Animations lancées quand le bloc devient visible (bilan fraîchement calculé ou exemple de l'accueil).
+  const [topRef, runTop] = useInView<HTMLDivElement>();
+  const [notesRef, runNotes] = useInView<HTMLDivElement>();
   const c: Candidate = premium ? input : { ...input, ...SANS_MARCHE };
   const raw0 = bilan(c);
   const raw = premium ? raw0 : {
@@ -329,16 +315,28 @@ export default function Report({ c: input, animate = true, market, engineAI = fa
 
   // Rapport PDF : le bilan est recopié dans une fenêtre propre (fond blanc), puis la boîte
   // d'impression s'ouvre ; choisir « Enregistrer au format PDF ». Fonctionne aussi sur mobile.
+  // Logo du PDF : le fichier SVG est recopié dans le document imprimé (pas de chargement à attendre).
+  const logoSvg = useRef<string>("");
+  useEffect(() => {
+    fetch("/brand/logo-statique.svg").then((r) => (r.ok ? r.text() : "")).then((t) => {
+      logoSvg.current = t.replace(/<\?xml[^>]*>/, "").replace(/ width="\d+" height="\d+"/, "")
+        .replace("<svg ", '<svg height="34" width="21" style="display:block" ');
+    }).catch(() => {});
+  }, []);
+
   function downloadPdf() {
     const node = rootRef.current;
     if (!node) return;
+    const html = logoSvg.current
+      ? node.outerHTML.replace(/<img[^>]*logo-statique\.svg[^>]*>/, logoSvg.current)
+      : node.outerHTML;
     const w = window.open("", "_blank");
     if (!w) { window.print(); return; }
     const titre = (c.titre || "vehicule").replace(/[<>&"]/g, "");
     w.document.open();
     w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport AutoVerdicts - ${titre}</title>`
-      + `<meta name="viewport" content="width=device-width,initial-scale=1"><style>${CSS}${PRINT_CSS}</style></head>`
-      + `<body>${node.outerHTML}</body></html>`);
+      + `<base href="${window.location.origin}/"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${CSS}${VIZ_CSS}${PRINT_CSS}</style></head>`
+      + `<body>${html}</body></html>`);
     w.document.close();
     w.document.querySelectorAll("details").forEach((d) => { d.open = true; });
     const go = () => { w.focus(); w.print(); };
@@ -352,12 +350,12 @@ export default function Report({ c: input, animate = true, market, engineAI = fa
 
   return (
     <div className="rp" ref={rootRef}>
-      <style>{CSS}</style>
+      <style>{CSS + VIZ_CSS}</style>
 
       <div className="rp-head">
         <div className="rp-head-l">
           <span className="rp-noprint"><LogoMark height={24} tone="light" /></span>
-          <span className="rp-printonly"><LogoMark height={24} tone="dark" /></span>
+          <span className="rp-printonly"><LogoMark height={24} variante="statique" /></span>
           <span>Rapport édité le {today}</span>
         </div>
         {c.url && <div className="rp-printonly" style={{ color: "var(--fog)", fontSize: 11, wordBreak: "break-all", width: "100%" }}>Annonce : {c.url}</div>}
@@ -370,12 +368,16 @@ export default function Report({ c: input, animate = true, market, engineAI = fa
         </button>
       </div>
 
-      <div className="rp-top">
-        <Dial value={b.globale} size={196} stroke={14} animate={animate} />
+      <div className="rp-top" ref={topRef}>
+        <FeuTricolore value={b.globale} run={runTop} />
         <div>
-          <p className="rp-kicker">Note globale sur {b.evalues} critères évalués</p>
+          <p className="rp-kicker">Note globale, sur {b.evalues} critères évalués</p>
+          <div className="rp-score">
+            {b.globale === null ? <span>?</span> : <span><Compteur value={b.globale} run={runTop} ms={1500} /></span>}<small>/20</small>
+          </div>
           <h2 className="rp-verdict">{b.verdict}</h2>
           <p className="rp-resume">{b.resume}</p>
+          <Route value={b.globale} run={runTop} />
           <div className="rp-car">
             <div><strong>{c.titre || "Véhicule"}</strong><br /><span>{vehLine}</span></div>
             <div className="rp-price">{eur(c.prix_eur)}</div>
@@ -387,33 +389,26 @@ export default function Report({ c: input, animate = true, market, engineAI = fa
         )}
       </div>
 
-      <h3 className="rp-h">Notes détaillées</h3>
-      <p className="rp-hint">Chaque note est calculée à partir des données de l'annonce. Un point d'interrogation signifie que les données ne suffisent pas pour noter.</p>
-      <div className="rp-dials">
-        {b.notes.map((n, i) => (
-          <div key={n.key} className={n.value === null ? "rp-cell na" : "rp-cell"}>
-            <Dial value={n.value} size={112} stroke={9} animate={animate} delay={150 + i * 70} />
-            <h4>{n.label}</h4>
-            <p>{n.verdict}{n.partial && n.value !== null ? " (partiel)" : ""}</p>
-          </div>
-        ))}
-      </div>
-
-      <h3 className="rp-h">Comparaison des notes</h3>
-      <p className="rp-hint">Ce qui fonde chaque note.</p>
-      <div className="rp-bars">
-        {b.notes.map((n: Note) => (
-          <div key={n.key} className="rp-bar">
-            <span className="rp-bar-l">{n.label}</span>
-            <div className="rp-track">
-              {n.value !== null && <div className="rp-fill" style={{ width: `${(n.value / 20) * 100}%`, background: tone(n.value) }} />}
+      <h3 className="rp-h">Le détail, critère par critère</h3>
+      <p className="rp-hint">Vert : rassurant. Orange : à vérifier. Rouge : point faible. Feux éteints : l'annonce ne donne pas assez d'informations pour noter.</p>
+      <div className="sv-cartes" ref={notesRef}>
+        {b.notes.map((n: Note, i) => {
+          const f = feu(n.value);
+          const d = i * 90;
+          return (
+            <div key={n.key} className={`sv-carte ${f || "na"}${runNotes ? " run" : ""}`} style={{ ["--d" as string]: `${d}ms` } as React.CSSProperties}>
+              <div className="sv-carte-h">
+                <h4><MiniFeux value={n.value} />{n.label}</h4>
+                {n.value === null
+                  ? <span className="sv-note na">Non noté</span>
+                  : <span className="sv-note"><Compteur value={n.value} run={runNotes} delay={d} /><small>/20</small></span>}
+              </div>
+              <Crans value={n.value} run={runNotes} delay={d + 150} />
+              <span className={`sv-mot ${f || "na"}`}>{n.verdict}{n.partial && n.value !== null ? " · partiel" : ""}</span>
+              <p className="sv-why">{n.detail}</p>
             </div>
-            {n.value === null
-              ? <span className="rp-bar-v na">Non noté</span>
-              : <span className="rp-bar-v">{n.value}<small>/20</small></span>}
-            <span className="rp-why">{n.detail}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <h3 className="rp-h">À retenir</h3>

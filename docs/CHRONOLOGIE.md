@@ -586,6 +586,26 @@ Variables d'environnement :
   lieu de vie font varier de 10 000 à 25 000 km par an à trajets égaux). Lecture neutre, plus de
   pénalité sur la moyenne annuelle ; l'usure est notée sur le kilométrage total.
 - Tests : 116 au vert ; banc rejoué sur le corpus sans régression.
+
+### 07/12/2026 (suite) — Nouveau logo, notes en feux tricolores, accueil explicite
+- **Logo redessiné d'après les croquis du client** : un A en haut, un V en bas, une autoroute au milieu
+  (les bords dépassent des lettres) et trois feux tricolores à la place des pointillés. Les dessins sont
+  des **fichiers SVG modifiables par un graphiste** dans `apps/web/public/brand/` (fichier maître
+  `logo-statique.svg`, variantes animées `logo.svg`, `logo-blanc.svg`, `logo-attente.svg`, mode
+  d'emploi `README.md`) ; le site les affiche tels quels. Les feux s'allument au chargement ; pendant
+  l'analyse, ils s'allument tour à tour. Le groupe `#autoroute` est prévu pour la future vidéo de
+  présentation (voiture qui roule sur l'autoroute).
+- **Visuel des notes remplacé** (les cadrans circulaires ressemblaient à d'autres sites) :
+  `components/ScoreViz.tsx`. Note globale = feu tricolore (les feux défilent puis le verdict reste
+  allumé), note qui monte, et route graduée de 0 à 20 sur laquelle une voiture roule jusqu'à la note.
+  Critères = cartes avec les trois petits feux du logo, 20 crans qui se remplissent, verdict et
+  explication (la section « Comparaison des notes », redondante, est fusionnée dedans).
+  Animations au moment où le bloc apparaît ; l'état final est l'état par défaut, donc le PDF est
+  toujours complet.
+- **Accueil** : la grille de photos du haut de page est remplacée par un aperçu animé d'un bilan
+  (feu, note, route, critères, coût en France), rejoué toutes les 9 secondes ; texte d'accroche plus
+  explicite.
+- Logos servis sans mot de passe (`/brand/`), logo intégré directement dans le PDF.
 ---
 
 ## 5. Registre des décisions

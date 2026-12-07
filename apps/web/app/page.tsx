@@ -4,6 +4,7 @@ import type { Candidate } from "@/lib/types";
 import { bilan } from "@/lib/scoring";
 import Report from "@/components/Report";
 import Logo, { LogoMark } from "@/components/Logo";
+import HeroPreview from "@/components/HeroPreview";
 
 const BRAND = "AutoVerdicts";
 import { API, ensureServer, markServerOk, useServerStatus } from "@/lib/server";
@@ -138,6 +139,8 @@ html,body{margin:0;background:#E8E7E4}
   color:#E6ECF3;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
 .lc-errbox button{margin-top:10px;height:32px;padding:0 12px;border-radius:7px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font:inherit;font-size:13px;cursor:pointer}
 
+.lc-preview{min-height:100%}
+.lc-wait{display:flex;align-items:center;gap:12px}
 .lc-cells{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr)}
 .lc-cell{position:relative;overflow:hidden;display:grid;place-items:center;border-bottom:1px solid var(--prule)}
 .lc-cell:nth-child(odd){border-right:1px solid var(--prule)}
@@ -272,37 +275,6 @@ html,body{margin:0;background:#E8E7E4}
 @media (prefers-reduced-motion:reduce){ .lc *{animation:none !important} }
 `;
 
-type IconName = "gauge" | "euro" | "shield";
-const ICON_AT: Record<number, IconName> = { 1: "gauge", 4: "euro", 7: "shield" };
-const POS_A = [2, 6, 0, 4];
-const POS_B = [5, 3, 1, 7];
-
-function Icon({ name }: { name: IconName }) {
-  const col = name === "euro" ? "#F2B63D" : "#4FC3E8";
-  return (
-    <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke={col} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {name === "gauge" && <><path d="M7 32a17 17 0 1 1 34 0" /><path d="M24 32l9-9" /><circle cx="24" cy="32" r="2.6" /><path d="M12.5 21.5l2 1.5M24 15v2.5M35.5 21.5l-2 1.5" /></>}
-      {name === "euro" && <><circle cx="24" cy="24" r="17" /><path d="M30.5 17.5a8.5 8.5 0 1 0 0 13" /><path d="M14 21.5h12M14 26.5h11" /></>}
-      {name === "shield" && <><path d="M24 6l15 6v10c0 10-6.5 17-15 20-8.5-3-15-10-15-20V12z" /><path d="M17.5 24l4.5 4.5 8.5-9" /></>}
-    </svg>
-  );
-}
-
-function Pixels({ seed }: { seed: number }) {
-  // 9 carrés pseudo-aléatoires, différents à chaque changement de photo.
-  let s = seed * 9301 + 49297;
-  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  const cells = new Set<number>();
-  while (cells.size < 9) cells.add(Math.floor(rnd() * 32));
-  return (
-    <div className="lc-px" aria-hidden="true">
-      {Array.from({ length: 32 }, (_, i) => (
-        <i key={i} style={{ visibility: cells.has(i) ? "visible" : "hidden", animationDelay: `${Math.floor(rnd() * 4) * 90}ms` }} />
-      ))}
-    </div>
-  );
-}
-
 function UrlForm({ url, setUrl, onSubmit, loading, inputRef, showExample }: {
   url: string; setUrl: (v: string) => void; onSubmit: (e: React.FormEvent) => void; loading: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>; showExample?: boolean;
@@ -334,7 +306,6 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<AnalysisError | null>(null);
   const [open, setOpen] = useState(false);
-  const [tick, setTick] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const sample = bilan(SAMPLE);
@@ -342,13 +313,6 @@ export default function Home() {
   // recherche d'annonces comparables ici.
   const shown = c;
 
-  // Défilement des photos : une case change toutes les 2,4 s.
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 2400);
-    return () => window.clearInterval(id);
-  }, []);
-  useEffect(() => { const im = new Image(); im.src = CARS[(tick + 2) % CARS.length]; }, [tick]);
 
   // Raccourcis clavier : A pour analyser, E pour l'exemple.
   useEffect(() => {
@@ -420,10 +384,6 @@ export default function Home() {
     }
   }
 
-  // Deux cases photo qui changent en alternance : a aux ticks pairs, b aux ticks impairs.
-  const ai = Math.floor(tick / 2), bi = Math.floor((tick + 1) / 2);
-  const a = { pos: POS_A[ai % POS_A.length], img: CARS[(ai * 2) % CARS.length], k: ai * 2 };
-  const b = { pos: POS_B[bi % POS_B.length], img: CARS[(bi * 2 + 1) % CARS.length], k: bi * 2 + 1 };
 
   return (
     <main className="lc">
@@ -446,24 +406,16 @@ export default function Home() {
             <div className="lc-hero-l">
               <span className="lc-chip mono">bilan noté sur 20 en une minute</span>
               <h1 className="lc-h1">Le verdict<br />sur une voiture,<br />avant de l'acheter.</h1>
-              <p className="lc-lead">Collez le lien d'une annonce française ou allemande. On identifie le moteur, on note la mécanique, le prix et les risques, et on calcule le coût réel une fois la voiture en France.</p>
+              <p className="lc-lead">Collez le lien d'une annonce auto. En une minute : une note sur 20 avec un feu vert, orange ou rouge, le moteur et ses défauts connus, la carte grise et le coût réel une fois la voiture en France.</p>
               <UrlForm url={url} setUrl={setUrl} onSubmit={analyse} loading={loading} inputRef={inputRef} showExample />
               {server !== "pret" && server !== "verif" && <ServerStatus state={server} onRetry={recheckServer} />}
               {loading
-                ? <p className="lc-status mono" aria-live="polite">{server === "reveil" ? "réveil du serveur d'analyse (1 à 3 minutes après une pause)" : "lecture de l'annonce, puis calcul du bilan"}<i /></p>
+                ? <div className="lc-wait"><LogoMark height={40} variante="attente" title="" /><p className="lc-status mono" aria-live="polite" style={{ margin: 0 }}>{server === "reveil" ? "réveil du serveur d'analyse (1 à 3 minutes après une pause)" : "lecture de l'annonce, puis calcul du bilan"}<i /></p></div>
                 : <p className="lc-small">Gratuit, sans inscription. Fonctionne avec Leboncoin, La Centrale, AutoScout24, mobile.de et Kleinanzeigen.</p>}
               {err && <ErrorBox err={err} />}
             </div>
-            <div className="lc-cells" aria-hidden="true">
-              {Array.from({ length: 8 }, (_, i) => {
-                const img = i === a.pos ? a : i === b.pos ? b : null;
-                return (
-                  <div className="lc-cell" key={i}>
-                    {img ? <><img key={img.k} src={img.img} alt="" loading={img.k < 2 ? "eager" : "lazy"} /><Pixels key={"p" + img.k} seed={img.k + 1} /></>
-                      : ICON_AT[i] ? <Icon name={ICON_AT[i]} /> : null}
-                  </div>
-                );
-              })}
+            <div className="lc-preview">
+              <HeroPreview sample={SAMPLE} />
             </div>
           </div>
         </section>
@@ -539,7 +491,7 @@ export default function Home() {
           <div className="lc-feat-h">
             <span className="n">02</span>
             <h2>Lisez le bilan</h2>
-            <p>Une note sur 20, sept critères détaillés, le coût réel une fois en France et le Crit'Air. Quand une donnée manque, le bilan le dit. Exemple ci-dessous sur une annonce fictive.</p>
+            <p>Une note sur 20 et son feu (vert, orange ou rouge), sept critères expliqués, la carte grise et le coût réel en France, le Crit'Air. Quand une donnée manque, le bilan le dit. Exemple ci-dessous sur une annonce fictive.</p>
           </div>
           <div className="lc-win dark">
             <div className={open ? "lc-win-body" : "lc-win-body lc-collapse"}>

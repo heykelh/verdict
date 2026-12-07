@@ -44,8 +44,8 @@ function explainError(status: number | null, detail: string, raw: string): Analy
       explain: "Le navigateur n'a pas pu joindre le serveur alors qu'il venait de répondre : connexion coupée, serveur redémarré pendant l'analyse, ou ce site n'est pas autorisé à l'appeler (CORS). Réessayez ; si ça persiste, ouvrez le message complet." };
   }
   if (status === 400) return { title: "Lien non reconnu", raw, explain: "Sont prises en charge les annonces Leboncoin, La Centrale et AutoScout24 (France), ainsi que mobile.de, AutoScout24 et Kleinanzeigen (Allemagne). Vérifiez que vous avez copié l'adresse complète de l'annonce." };
-  if (/autre annonce|retir[ée]e ou vendue/.test(d)) return { title: "Annonce introuvable ou retirée", raw,
-    explain: "Le site ne propose plus cette annonce : elle a sans doute été vendue ou retirée par le vendeur. Vérifiez le lien en l'ouvrant dans votre navigateur ; si l'annonce est bien en ligne, réessayez dans quelques minutes." };
+  if (/autre annonce|n'a pas laisse lire/.test(d)) return { title: "Le site d'annonces n'a pas laissé lire cette annonce", raw,
+    explain: "Leboncoin et d'autres sites bloquent parfois la lecture automatique, ou renvoient une autre annonce à la place : l'analyse s'arrête alors pour ne pas noter la mauvaise voiture. Si l'annonce est bien en ligne, réessayez dans quelques minutes ; si elle a été vendue ou retirée, elle ne pourra plus être lue." };
   if (status === 404) return { title: "Annonce introuvable", raw, explain: "La page de l'annonce n'a pas pu être lue : elle a peut-être été supprimée ou vendue, ou le site a changé sa présentation." };
   if (status === 422) return { title: "Annonce incomplète", raw, explain: "L'annonce a été lue, mais il manque le prix, le kilométrage ou l'année : impossible de faire le bilan." };
   if (status === 502) return { title: "Récupération de l'annonce impossible", raw, explain: "Le service qui lit les annonces a renvoyé une erreur. Le message complet ci-dessous indique laquelle." };

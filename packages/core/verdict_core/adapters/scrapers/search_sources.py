@@ -810,8 +810,8 @@ def fetch_ad(source: str, url: str) -> list[dict]:
     ok = same_ad(source, url, items)
     if items and not ok:
         autre = items[0].get("url") or "?"
-        raise RuntimeError(f"le site a renvoye une autre annonce ({autre}) que celle demandee "
-                           "(l'annonce a peut-etre ete retiree ou vendue) ; analyse arretee pour ne pas "
+        raise RuntimeError(f"le site a renvoye une autre annonce ({autre}) que celle demandee ; "
+                           "lecture bloquee par le site ou annonce retiree. Analyse arretee pour ne pas "
                            "noter la mauvaise voiture")
     return ok
 
@@ -821,20 +821,43 @@ def _fetch_ad_raw(source: str, url: str) -> list[dict]:
     if source == "kleinanzeigen":
         return fetch_kleinanzeigen_ad(url)
     if source == "leboncoin":
-        # Acteur de detail d'abord ; l'acteur de recherche en secours, s'il renvoie bien la meme annonce.
-        try:
-            items = _post(LBC_DETAILS, {"urls": [url], "maxItems": 1})
-            if same_ad("leboncoin", url, [normalize("leboncoin", i) for i in items if isinstance(i, dict)]):
-                return items
-        except RuntimeError:
-            pass
-        payload = {"startUrls": [url], "maxResults": 1}
+        return _fetch_leboncoin_ad(url)
     elif source == "lacentrale":
         # Mode detail : description, puissance, proprietaires, historique de prix.
         payload = {"startUrls": [{"url": url}], "scrapeDetailPages": True, "maxItems": 1}
     else:
         payload = {"proxyConfiguration": {"useApifyProxy": True}, "startUrls": [{"url": url}]}
     return _post(_ACTORS[source], payload)
+
+
+def _fetch_leboncoin_ad(url: str) -> list[dict]:
+    """Une annonce Leboncoin. Leboncoin bloque parfois la lecture (protection anti-robots) : l'acteur
+    renvoie alors rien, une erreur ou une AUTRE annonce. Ordre : acteur de detail, acteur de
+    recherche en secours, puis un second essai de l'acteur de detail. Seul un essai qui renvoie bien
+    l'annonce demandee est retenu ; sinon l'erreur dit ce que chaque essai a renvoye."""
+    essais = [(LBC_DETAILS, {"urls": [url], "maxItems": 1}),
+              (_ACTORS["leboncoin"], {"startUrls": [url], "maxResults": 1}),
+              (LBC_DETAILS, {"urls": [url], "maxItems": 1})]
+    constats: list[str] = []
+    autre = None
+    for actor, payload in essais:
+        try:
+            items = [i for i in _post(actor, payload) if isinstance(i, dict)]
+        except RuntimeError as e:
+            constats.append(f"erreur ({str(e)[:80]})")
+            continue
+        norm = [normalize("leboncoin", i) for i in items]
+        if norm and same_ad("leboncoin", url, norm):
+            return items
+        if norm:
+            autre = autre or norm[0].get("url")
+        constats.append(f"autre annonce ({norm[0].get('url') or '?'})" if norm else "aucune annonce")
+    detail = " ; ".join(f"essai {i + 1} : {t}" for i, t in enumerate(constats))
+    if autre:
+        raise RuntimeError(f"le site a renvoye une autre annonce que celle demandee ({detail}) ; lecture "
+                           "bloquee par Leboncoin ou annonce retiree. Analyse arretee pour ne pas noter "
+                           "la mauvaise voiture")
+    raise RuntimeError(f"Leboncoin n'a pas laisse lire cette annonce ({detail})")
 
 
 def fetch_kleinanzeigen_ad(url: str) -> list[dict]:

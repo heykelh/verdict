@@ -160,6 +160,16 @@ def test_lecture_annonce_leboncoin_acteur_de_detail_puis_secours(monkeypatch):
     import pytest
     with pytest.raises(RuntimeError, match="autre annonce"):
         run({ss.LBC_DETAILS: [autre], ss._ACTORS["leboncoin"]: [autre]})
+    # Trois essais (detail, recherche, detail), chacun decrit dans l'erreur.
+    assert [x[0] for x in appels] == [ss.LBC_DETAILS, ss._ACTORS["leboncoin"], ss.LBC_DETAILS]
+    # 4. Le detail echoue une fois puis lit la bonne annonce au 3e essai.
+    etapes = iter([[], [], [detail]])
+    monkeypatch.setattr(ss, "_post", lambda actor, payload, timeout=300: next(etapes))
+    assert ss.to_candidate(ss.fetch_ad("leboncoin", LBC["url"])[0]).prix_eur == 7490
+    # 5. Rien n'est renvoye : erreur claire, sans parler d'annonce retiree.
+    monkeypatch.setattr(ss, "_post", lambda actor, payload, timeout=300: [])
+    with pytest.raises(RuntimeError, match="n'a pas laisse lire"):
+        ss.fetch_ad("leboncoin", LBC["url"])
 
 
 def test_identifiants_d_annonce():

@@ -606,6 +606,12 @@ Variables d'environnement :
   (feu, note, route, critères, coût en France), rejoué toutes les 9 secondes ; texte d'accroche plus
   explicite.
 - Logos servis sans mot de passe (`/brand/`), logo intégré directement dans le PDF.
+- **Annonce Leboncoin en ligne mais refusée** (3325519195, Peugeot 207 : l'acteur a renvoyé une Opel
+  Corsa, 3253176414). Le garde-fou a bien arrêté l'analyse, mais le message disait « annonce retirée ».
+  Correction : trois essais (acteur de détail, acteur de recherche, second essai de détail), seul un
+  essai qui renvoie la bonne annonce est retenu ; l'erreur détaille ce que chaque essai a renvoyé, et
+  le site explique que Leboncoin bloque parfois la lecture (réessayer) au lieu de parler d'annonce
+  retirée.
 ---
 
 ## 5. Registre des décisions
@@ -654,6 +660,7 @@ Variables d'environnement :
 | 05/12 | Nom public : AutoVerdicts | Aligné sur le nom de domaine |
 | 07/12 | Valeur de marché réservée au Premium (outil DMG) | Demande du client ; supprime aussi le coût Apify par analyse publique |
 | 07/12 | Carte grise calculée dans le navigateur, en fourchette | Barèmes publics fixes ; la région change le montant sans rappeler le serveur |
+| 07/12 | Leboncoin : jusqu'à 3 essais de lecture d'une annonce | Lecture parfois bloquée par Leboncoin ; un appel de plus seulement en cas d'échec |
 | 07/12 | Kilométrage : lecture neutre, sans pénalité annuelle | Demande du client : faible kilométrage ≠ compteur trafiqué |
 | 05/12 | Pas de « ping » extérieur pour empêcher la veille Render | Render le considère comme un abus de l'offre gratuite ; la vraie solution est l'instance Starter (7 $/mois) |
 

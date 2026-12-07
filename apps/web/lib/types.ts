@@ -15,6 +15,9 @@ export interface Candidate {
   previous_owners?: number | null;
   co2_gkm?: number | null;
   masse_kg?: number | null;
+  // Carte grise : puissance fiscale lue dans l'annonce (sites français), mois de 1re immatriculation.
+  cv_fiscaux?: number | null;
+  mois_immat?: number | null;
   ecart_marche_pct?: number | null;
   prix_marche_estime_eur?: number | null;
   // Fourchette du marché (quart le moins cher / quart le plus cher), comparables utilisés, confiance.

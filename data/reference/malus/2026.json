@@ -1,13 +1,11 @@
 {
   "_meta": {
     "annee": 2026,
-    "source": "Loi de finances 2026, CIBS art. L.421-93 a L.421-167 (service-public.fr, largus.fr)",
-    "consulte_le": "2026-10-22",
-    "version": "0.1",
+    "source": "CIBS art. L421-62 (grille CO2 WLTP 2026, Legifrance) ; justice.fr fiches malus CO2 et malus masse (bareme masse 2026, decote forfaitaire des occasions importees)",
+    "consulte_le": "2026-12-07",
+    "version": "0.2",
     "a_verifier": [
-      "Grille CO2 : paliers 108-126 denses, puis points epars (130,140,150,170,180,191). Coller la table officielle par gramme 108-191 pour retirer les approximations.",
-      "Malus au poids : bornes de tranches a reverifier contre le texte officiel (sources divergentes).",
-      "Refaction occasion 10%/an a confirmer contre le texte en vigueur."
+      "Occasions importees : bareme de l'annee de 1re immatriculation (ici seul 2026 est complet ; le site estime les annees anterieures par decalage de seuil)."
     ]
   },
   "co2": {
@@ -16,28 +14,202 @@
     "plafond_eur": 80000,
     "plafond_des_gkm": 192,
     "grille_eur_par_gkm": {
-      "108": 50, "109": 75, "110": 100, "111": 125, "112": 150,
-      "113": 170, "114": 190, "115": 210, "116": 230, "117": 240,
-      "118": 260, "119": 280, "120": 310, "121": 330, "122": 360,
-      "123": 400, "124": 450, "125": 540, "126": 650,
-      "130": 983, "140": 2205, "150": 4279, "170": 22380,
-      "180": 45990, "191": 79911
+      "108": 50,
+      "109": 75,
+      "110": 100,
+      "111": 125,
+      "112": 150,
+      "113": 170,
+      "114": 190,
+      "115": 210,
+      "116": 230,
+      "117": 240,
+      "118": 260,
+      "119": 280,
+      "120": 310,
+      "121": 330,
+      "122": 360,
+      "123": 400,
+      "124": 450,
+      "125": 540,
+      "126": 650,
+      "127": 740,
+      "128": 818,
+      "129": 898,
+      "130": 983,
+      "131": 1074,
+      "132": 1172,
+      "133": 1276,
+      "134": 1386,
+      "135": 1504,
+      "136": 1629,
+      "137": 1761,
+      "138": 1901,
+      "139": 2049,
+      "140": 2205,
+      "141": 2370,
+      "142": 2544,
+      "143": 2726,
+      "144": 2918,
+      "145": 3119,
+      "146": 3331,
+      "147": 3552,
+      "148": 3784,
+      "149": 4026,
+      "150": 4279,
+      "151": 4543,
+      "152": 4818,
+      "153": 5105,
+      "154": 5404,
+      "155": 5715,
+      "156": 6126,
+      "157": 6637,
+      "158": 7248,
+      "159": 7959,
+      "160": 8770,
+      "161": 9681,
+      "162": 10692,
+      "163": 11803,
+      "164": 13014,
+      "165": 14325,
+      "166": 15736,
+      "167": 17247,
+      "168": 18858,
+      "169": 20569,
+      "170": 22380,
+      "171": 24291,
+      "172": 26302,
+      "173": 28413,
+      "174": 30624,
+      "175": 32935,
+      "176": 35346,
+      "177": 37857,
+      "178": 40468,
+      "179": 43179,
+      "180": 45990,
+      "181": 48901,
+      "182": 51912,
+      "183": 55023,
+      "184": 58134,
+      "185": 61245,
+      "186": 64356,
+      "187": 67467,
+      "188": 70578,
+      "189": 73689,
+      "190": 76800,
+      "191": 79911
     }
   },
   "poids": {
     "seuil_kg": 1500,
-    "exonerations": ["electrique", "hydrogene"],
-    "abattement_hybride_kg": 200,
+    "exonerations": [
+      "electrique",
+      "hydrogene"
+    ],
+    "abattement_hybride_kg": 100,
     "tranches": [
-      {"a_partir_de_kg": 1500, "eur_par_kg": 10},
-      {"a_partir_de_kg": 1600, "eur_par_kg": 15},
-      {"a_partir_de_kg": 1700, "eur_par_kg": 20},
-      {"a_partir_de_kg": 1800, "eur_par_kg": 25},
-      {"a_partir_de_kg": 1900, "eur_par_kg": 30}
+      {
+        "a_partir_de_kg": 1500,
+        "eur_par_kg": 10
+      },
+      {
+        "a_partir_de_kg": 1700,
+        "eur_par_kg": 15
+      },
+      {
+        "a_partir_de_kg": 1800,
+        "eur_par_kg": 20
+      },
+      {
+        "a_partir_de_kg": 1900,
+        "eur_par_kg": 25
+      },
+      {
+        "a_partir_de_kg": 2000,
+        "eur_par_kg": 30
+      }
     ]
   },
   "occasion": {
-    "refaction_par_an": 0.10,
-    "refaction_max": 1.0
+    "refaction_par_an": 0.1,
+    "refaction_max": 1.0,
+    "decote_mois": [
+      [
+        3,
+        3
+      ],
+      [
+        6,
+        6
+      ],
+      [
+        9,
+        9
+      ],
+      [
+        12,
+        12
+      ],
+      [
+        18,
+        16
+      ],
+      [
+        24,
+        20
+      ],
+      [
+        36,
+        28
+      ],
+      [
+        48,
+        33
+      ],
+      [
+        60,
+        38
+      ],
+      [
+        72,
+        43
+      ],
+      [
+        84,
+        48
+      ],
+      [
+        96,
+        53
+      ],
+      [
+        108,
+        58
+      ],
+      [
+        120,
+        64
+      ],
+      [
+        132,
+        70
+      ],
+      [
+        144,
+        76
+      ],
+      [
+        156,
+        82
+      ],
+      [
+        168,
+        88
+      ],
+      [
+        180,
+        94
+      ]
+    ]
   }
 }

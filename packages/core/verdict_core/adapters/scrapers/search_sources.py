@@ -261,6 +261,12 @@ def _ch_from_text(*texts) -> int | None:
     return None
 
 
+def _cv(v) -> int | None:
+    """Puissance fiscale plausible (1 a 80 CV), sinon rien."""
+    n = _num(v)
+    return n if n and 1 <= n <= 80 else None
+
+
 def _kw(ch) -> int | None:
     return round(ch * 0.7355) if ch else None
 
@@ -276,6 +282,7 @@ def _norm_leboncoin(item: dict) -> dict:
         "price": item.get("price"), "mileageKm": v.get("mileageKm"),
         "firstRegistration": v.get("firstRegistrationDate") or v.get("year"),
         "fuelType": v.get("fuel"), "powerKw": _kw(ch),
+        "fiscalPower": v.get("fiscalPower"),
         "make": v.get("brand"), "model": v.get("model"),
         "sellerType": "dealer" if st in ("pro", "professional", "dealer") else ("private" if st else None),
         "image": imgs[0] if isinstance(imgs, list) and imgs else None,
@@ -324,6 +331,8 @@ def _norm_lacentrale(item: dict) -> dict:
         "sellerType": vendeur,
         "image": img, "publishedAt": publie,
         "co2": item.get("co2Combined"), "weightKg": item.get("weightKg"),
+        "fiscalPower": item.get("fiscalHorsePower") or item.get("fiscalPower"),
+        "firstRegistrationDate": item.get("firstRegistrationDate") or item.get("releaseDate"),
         "priceRating": _LC_BADGE.get(str(item.get("goodDealBadge") or "").upper()),
         "previousOwners": owners if owners not in (None, "") else (1 if item.get("firstHand") is True else None),
         "description": item.get("description"),
@@ -364,6 +373,7 @@ def _norm_leboncoin_details(item: dict) -> dict:
         "price": prix, "mileageKm": at("mileage"),
         "firstRegistration": at("issuance_date", "regdate"),
         "fuelType": at("fuel"), "powerKw": _kw(ch),
+        "fiscalPower": at("horsepower"),
         "make": at("brand", "u_car_brand"), "model": at("model", "u_car_model"),
         "version": at("u_car_version"),
         "sellerType": "dealer" if owner in ("pro", "professional", "dealer") else ("private" if owner else None),
@@ -411,6 +421,20 @@ def _num(v):
         return int(v)
     d = re.sub(r"[^\d]", "", str(v))
     return int(d) if d else None
+
+
+def _month(v):
+    """Mois de 1re immatriculation : « 03/2023 », « 2023-03 », « 2011-07-01 »."""
+    if v is None:
+        return None
+    s = str(v)
+    m = re.match(r"^\s*(\d{1,2})[/.-]((?:19|20)\d{2})", s) or None
+    if m:
+        mo = int(m.group(1))
+    else:
+        m = re.match(r"^\s*(?:19|20)\d{2}[-/](\d{1,2})", s)
+        mo = int(m.group(1)) if m else None
+    return mo if mo and 1 <= mo <= 12 else None
 
 
 def _year(v):
@@ -539,9 +563,11 @@ def to_candidate(item: dict) -> Candidate | None:
     prix = _num(_first(item, "price", "price_eur", "priceEur", "grossPrice", "preis"))
     km = _num(_first(item, "mileageKm", "mileage_km", "mileage", "km", "kilometer")
               or attrs.get("Kilometerstand"))
-    an = _year(_first(item, "firstRegistration", "firstRegistrationDate", "year",
-                      "first_registration", "registration", "erstzulassung")
-               or attrs.get("Erstzulassung"))
+    immat = (_first(item, "firstRegistration", "firstRegistrationDate", "year",
+                    "first_registration", "registration", "erstzulassung")
+             or attrs.get("Erstzulassung"))
+    an = _year(immat)
+    mois = _month(_first(item, "firstRegistrationDate", "firstRegistration") or attrs.get("Erstzulassung"))
     if not prix or not km or not an:
         return None
 
@@ -592,6 +618,8 @@ def to_candidate(item: dict) -> Candidate | None:
                                     "owners", "vorbesitzer")),
         co2_gkm=_num(_first(item, "co2Emissions", "co2")),
         masse_kg=_num(_first(item, "weightKg", "weight")),
+        cv_fiscaux=_cv(_first(item, "fiscalPower", "fiscalHorsePower", "puissanceFiscale")),
+        mois_immat=mois,
         marque=marque, modele=modele,
         description=(_text(item.get("description")) or None) and str(item["description"])[:2000],
     )

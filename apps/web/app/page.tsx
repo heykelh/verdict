@@ -1,10 +1,9 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { Candidate, MarketValue } from "@/lib/types";
+import { useEffect, useRef, useState } from "react";
+import type { Candidate } from "@/lib/types";
 import { bilan } from "@/lib/scoring";
-import { enrichPrice, type PriceRef } from "@/lib/reference";
-import Report, { type MarketState } from "@/components/Report";
-import { marketValueBody, mergeMarket } from "@/lib/analysis";
+import Report from "@/components/Report";
+import Logo, { LogoMark } from "@/components/Logo";
 
 const BRAND = "AutoVerdicts";
 import { API, ensureServer, markServerOk, useServerStatus } from "@/lib/server";
@@ -24,8 +23,8 @@ const SAMPLE: Candidate = {
   source: "exemple", titre: "Peugeot 308 1.2 PureTech 130 Allure", image: null,
   prix_eur: 11490, km: 98000, annee: 2017, carburant: "essence", puissance_kw: 96,
   price_rating: null, has_damage: false, hu_ok: true, seller_type: "dealer", previous_owners: 2,
-  co2_gkm: 116, masse_kg: 1205, ecart_marche_pct: -11, prix_marche_estime_eur: 12900,
-  cout_pose_estime_eur: 13290, risks: [], score: 0,
+  co2_gkm: 116, masse_kg: 1205, cv_fiscaux: 6, mois_immat: 6,
+  risks: [], score: 0,
 };
 
 const nb = (s: string) => s.replace(/ ([?:;!])/g, " $1");
@@ -76,7 +75,8 @@ function ErrorBox({ err }: { err: AnalysisError }) {
 const FAQ: [string, string][] = [
   ["Les notes sont-elles fiables ?", "Elles appliquent des règles fixes, identiques pour toutes les annonces, à partir de ce que déclare le vendeur. Elles ne remplacent ni un essai ni une inspection : elles vous disent où regarder."],
   ["Pourquoi certaines notes affichent un point d'interrogation ?", "Parce que l'annonce ne donne pas assez d'informations. Plutôt que d'inventer un chiffre, le bilan l'indique, et la note globale ne compte que les critères réellement évalués."],
-  ["Comment est calculé le coût une fois en France ?", "Pour une annonce allemande : prix d'achat, plus un forfait de frais d'import (transport, quitus fiscal, carte grise), plus le malus écologique 2026 selon le CO2 et le poids, avec la réduction liée à l'âge du véhicule. Pour une annonce française, la voiture est déjà immatriculée : ni import ni malus, seulement la carte grise de changement de titulaire."],
+  ["Comment est calculé le coût une fois en France ?", "La carte grise suit le calcul officiel 2026 : puissance fiscale × tarif du cheval fiscal de votre région (moitié prix après 10 ans), plus 13,76 € de taxes fixes. Pour une voiture achetée à l'étranger s'ajoutent le malus écologique (barème de l'année de 1re immatriculation, réduit selon l'âge) et les frais d'import (rapatriement, certificat de conformité, contrôle technique, plaques). Le total est donné en fourchette basse et haute ; choisissez votre région pour l'affiner."],
+  ["Et la valeur de marché de la voiture ?", "L'estimation de la valeur de marché, calculée sur des annonces comparables en direct, fait partie de l'offre Premium."],
   ["Comment le moteur est-il identifié ?", "D'abord par des règles fixes : le carburant, la puissance, l'année et le modèle suffisent souvent (une Clio 4 essence de 90 ch est forcément un 0.9 TCe). Ensuite, une analyse par IA consulte des fiches techniques publiques pour confirmer le moteur exact, sa génération et ses problèmes connus pour cette année, avec les sources. L'IA explique, mais n'entre pas dans les notes."],
   ["Le Crit'Air affiché est-il officiel ?", "C'est une estimation à partir du carburant et de l'année de première immatriculation. La classe exacte figure sur le certificat d'immatriculation."],
   ["Quels sites sont pris en charge ?", "En France : Leboncoin, La Centrale et AutoScout24. En Allemagne : mobile.de, AutoScout24 et Kleinanzeigen."],
@@ -303,16 +303,6 @@ function Pixels({ seed }: { seed: number }) {
   );
 }
 
-function Mark({ light = false }: { light?: boolean }) {
-  return (
-    <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">
-      <circle cx="13" cy="13" r="10.5" fill="none" stroke={light ? "rgba(255,255,255,.25)" : "#C9C7C2"} strokeWidth="3.5" />
-      <circle cx="13" cy="13" r="10.5" fill="none" stroke={light ? "#fff" : "#141618"} strokeWidth="3.5" strokeLinecap="round"
-        strokeDasharray="66" strokeDashoffset="20" transform="rotate(-90 13 13)" />
-    </svg>
-  );
-}
-
 function UrlForm({ url, setUrl, onSubmit, loading, inputRef, showExample }: {
   url: string; setUrl: (v: string) => void; onSubmit: (e: React.FormEvent) => void; loading: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>; showExample?: boolean;
@@ -343,49 +333,14 @@ export default function Home() {
   const [c, setC] = useState<Candidate | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<AnalysisError | null>(null);
-  const [ref, setRef] = useState<PriceRef | null>(null);
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const sample = bilan(SAMPLE);
-  const [market, setMarket] = useState<MarketState | undefined>(undefined);
-  // Annonce affichée, complétée par l'estimation du marché (annonces comparables en direct),
-  // ou à défaut par la base de prix de référence quand elle couvre le modèle.
-  const merged = useMemo(() => (c ? mergeMarket(c, market?.data) : null), [c, market]);
-  const shown = useMemo(() => (merged ? enrichPrice(merged, ref) : null), [merged, ref]);
-
-  // Prix de marché : recherche d'annonces comparables, lancée dès que l'annonce est lue.
-  async function estimateMarket(cand: Candidate) {
-    setMarket({ state: "loading" });
-    await ensureServer();
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 120000);
-    try {
-      const r = await fetch(`${API}/market-value`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal,
-        body: JSON.stringify(marketValueBody(cand)),
-      });
-      const data = await r.json().catch(() => null);
-      if (!r.ok || !data) {
-        const d = data?.detail;
-        setMarket({ state: "error", error: typeof d === "string" ? d : `HTTP ${r.status}` });
-        return;
-      }
-      setMarket({ state: "done", data: data as MarketValue });
-    } catch (ex: unknown) {
-      const aborted = ex instanceof DOMException && ex.name === "AbortError";
-      setMarket({ state: "error", error: aborted ? "délai dépassé" : "service injoignable" });
-      reportIncident({ kind: "prix", url: cand.url, source: cand.source,
-        detail: aborted ? "Prix de marché : pas de réponse en 120 s" : `Prix de marché : serveur injoignable (${String(ex)})` });
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }
-
-  useEffect(() => {
-    fetch("/prix-reference.json").then((r) => (r.ok ? r.json() : null)).then(setRef).catch(() => {});
-  }, []);
+  // Bilan public : la valeur de marché est réservée à l'offre Premium (outil DMG), donc pas de
+  // recherche d'annonces comparables ici.
+  const shown = c;
 
   // Défilement des photos : une case change toutes les 2,4 s.
   useEffect(() => {
@@ -418,7 +373,7 @@ export default function Home() {
       setErr({ title: "Lien non valide", explain: "Copiez l'adresse complète de l'annonce : elle commence par https://" });
       return;
     }
-    setLoading(true); setErr(null); setC(null); setMarket(undefined);
+    setLoading(true); setErr(null); setC(null);
     const endpoint = `${API}/evaluate-url`;
     const stamp = new Date().toISOString();
     // Serveur réveillé d'abord (Render gratuit dort après 15 minutes sans requête).
@@ -452,7 +407,6 @@ export default function Home() {
       const cand = data.candidate || (data as unknown as Candidate);
       markServerOk();
       setC(cand);
-      void estimateMarket(cand);
     } catch (ex: unknown) {
       const aborted = ex instanceof DOMException && ex.name === "AbortError";
       const msg = ex instanceof Error ? `${ex.name}: ${ex.message}` : String(ex);
@@ -476,12 +430,11 @@ export default function Home() {
       <style>{CSS}</style>
       <div className="lc-frame">
         <header className="lc-nav">
-          <a href="/" className="lc-logo"><Mark />{BRAND}</a>
+          <a href="/" className="lc-logo" aria-label="AutoVerdicts, accueil"><Logo height={30} /></a>
           <nav className="lc-links">
             <a className="t" href="#comment">Comment ça marche</a>
             <a className="t" href="#exemple">Exemple</a>
             <a className="t" href="#faq">Questions</a>
-            <a className="t" href="/admin">Espace admin</a>
             <button className="lc-btn dark" onClick={() => { window.scrollTo({ top: 0, behavior: "smooth" }); inputRef.current?.focus(); }}>
               Analyser une annonce<span className="kbd">A</span>
             </button>
@@ -523,10 +476,9 @@ export default function Home() {
               <p>{shown.titre || "Votre annonce"}, analysée à l'instant.</p>
             </div>
             <div className="lc-win dark">
-              <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>bilan.autoverdicts</span></div>
               <div className="lc-win-body">
-                <ReportBoundary url={shown.url} source={shown.source}><Report c={shown} animate market={market} engineAI /></ReportBoundary>
-                <button className="lc-btn light" style={{ marginTop: 36 }} onClick={() => { setC(null); setMarket(undefined); setUrl(""); window.scrollTo({ top: 0, behavior: "smooth" }); inputRef.current?.focus(); }}>
+                <ReportBoundary url={shown.url} source={shown.source}><Report c={shown} animate engineAI /></ReportBoundary>
+                <button className="lc-btn light" style={{ marginTop: 36 }} onClick={() => { setC(null); setUrl(""); window.scrollTo({ top: 0, behavior: "smooth" }); inputRef.current?.focus(); }}>
                   Analyser une autre annonce<span className="kbd">A</span>
                 </button>
               </div>
@@ -553,7 +505,7 @@ export default function Home() {
           <div className="lc-tiles" aria-hidden="true">
             <div><img src={CARS[4]} alt="" loading="lazy" /></div>
             <div style={{ fontSize: 54, color: "#9A9CA0", fontFamily: "Georgia,serif", lineHeight: 1 }}>“</div>
-            <div><Mark /></div>
+            <div><LogoMark height={30} /></div>
             <div className="mono" style={{ fontSize: 22, color: "#3B3E44", letterSpacing: "-1px" }}>/20</div>
           </div>
         </section>
@@ -565,7 +517,7 @@ export default function Home() {
             <p>Copiez l'adresse de l'annonce sur Leboncoin, La Centrale, AutoScout24, mobile.de ou Kleinanzeigen et collez-la ici. Pas de compte, pas de formulaire à remplir.</p>
           </div>
           <div className="lc-win">
-            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>autoverdicts</span></div>
+            <div className="lc-bar"><LogoMark height={16} /></div>
             <div className="lc-win-body">
               <div className="lc-paste">
                 <div className="f">https://suchen.mobile.de/fahrzeuge/details.html?id=412558731</div>
@@ -590,7 +542,6 @@ export default function Home() {
             <p>Une note sur 20, sept critères détaillés, le coût réel une fois en France et le Crit'Air. Quand une donnée manque, le bilan le dit. Exemple ci-dessous sur une annonce fictive.</p>
           </div>
           <div className="lc-win dark">
-            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>bilan.autoverdicts</span></div>
             <div className={open ? "lc-win-body" : "lc-win-body lc-collapse"}>
               <Report c={SAMPLE} animate={false} />
             </div>
@@ -607,7 +558,7 @@ export default function Home() {
             <p>Les défauts connus du moteur deviennent des questions précises pour le vendeur, et une liste de vérifications vous accompagne jusqu'au paiement.</p>
           </div>
           <div className="lc-win">
-            <div className="lc-bar"><i style={{ background: "#FF5F57" }} /><i style={{ background: "#FEBC2E" }} /><i style={{ background: "#28C840" }} /><span>questions.autoverdicts</span></div>
+            <div className="lc-bar"><LogoMark height={16} /></div>
             <div className="lc-win-body lc-qs">
               <div>
                 <h4>Questions à poser au vendeur</h4>
@@ -634,7 +585,7 @@ export default function Home() {
               <div className="lc-node in">Votre annonce<br />Leboncoin<br />La Centrale<br />AutoScout24<br />mobile.de<br />Kleinanzeigen</div>
               <div className="lc-link" />
               <div className="lc-node mid">
-                <div className="box"><Mark /><strong>{BRAND}</strong><em>MOTEUR D'ANALYSE</em></div>
+                <div className="box"><LogoMark height={22} /><strong>{BRAND}</strong><em>MOTEUR D'ANALYSE</em></div>
                 <ul style={{ color: "#3B4A5E", marginTop: 12 }}>
                   <li>Mécanique et moteur</li><li>Prix et coût en France</li><li>Crit'Air et ZFE</li><li>Signaux d'arnaque</li>
                 </ul>
@@ -671,11 +622,10 @@ export default function Home() {
         </section>
 
         <footer className="lc-foot">
-          <span style={{ display: "flex", alignItems: "center", gap: 8 }}><Mark />{BRAND}. Bilan indicatif, pas un conseil d'achat.</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 10 }}><LogoMark height={18} />Bilan indicatif, pas un conseil d'achat.</span>
           <nav>
             <span>Photos : Unsplash</span>
             <a href="#faq">Questions</a>
-            <a href="/admin">Espace admin</a>
           </nav>
         </footer>
       </div>

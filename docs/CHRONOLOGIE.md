@@ -561,6 +561,31 @@ Variables d'environnement :
 - **Renommage AutoVerdicts** (domaine autoverdicts.fr) : titre, métadonnées, accueil, rapport PDF, FAQ ;
   description du site mise à jour (sites français et allemands).
 - Tests : 115 au vert ; banc rejoué sur les 78 annonces, sans régression.
+
+### 07/12/2026 — Recommandations du client : logo, épuration, coût en France, kilométrage
+- **Logo AutoVerdicts** (`components/Logo.tsx`) : un « A » et un « V » dessinés chacun avec une voiture,
+  suivis de points de suspension en feu tricolore (rouge, orange, vert). En haut de l'accueil, de l'admin,
+  du bilan et du rapport PDF ; icône d'onglet refaite à partir du logo.
+- **Épuration** : lien « Espace admin » retiré de l'accueil (l'admin reste à `/admin`), fausses barres de
+  navigateur retirées autour du bilan, consigne PDF passée en info-bulle, ancienne page `/analyse`
+  redirigée vers l'accueil.
+- **Valeur de marché en Premium** : le bilan public ne cherche plus d'annonces comparables (plus d'appel
+  Apify pour le prix) et affiche un encart « Offre Premium » ; la note Prix n'utilise alors que
+  l'évaluation du site d'annonce. Bilan complet avec valeur de marché dans l'outil DMG :
+  nouvel onglet **Analyse premium** (`/admin/premium`).
+- **Carte grise au calcul officiel 2026** (`lib/couts.ts`) : puissance fiscale lue dans l'annonce
+  (Leboncoin, La Centrale), sinon calculée (formule NEDC ou WLTP) ; tarif du cheval fiscal des
+  18 régions ; moitié prix à 10 ans ; 13,76 € de taxes fixes ; pour une voiture importée, malus CO2 et
+  malus au poids du barème de l'année de 1re immatriculation, réduits de la décote officielle par mois
+  d'ancienneté, nuls avant 2015. Choix de la région dans le bilan (mémorisé), sinon fourchette nationale.
+  **Coût total en fourchette basse / haute** (ex. 28 500 € en Allemagne → 29 300 à 30 480 €).
+- Référence malus (`data/reference/malus/2026.json`) : grille CO2 2026 complète gramme par gramme,
+  barème au poids 2026 corrigé (10 € de 1 500 à 1 699 kg…), décote officielle par mois. Les tests de
+  coût d'import ont été mis à jour en conséquence.
+- **Kilométrage** : un kilométrage faible n'est plus présenté comme un compteur suspect (l'usage et le
+  lieu de vie font varier de 10 000 à 25 000 km par an à trajets égaux). Lecture neutre, plus de
+  pénalité sur la moyenne annuelle ; l'usure est notée sur le kilométrage total.
+- Tests : 116 au vert ; banc rejoué sur le corpus sans régression.
 ---
 
 ## 5. Registre des décisions
@@ -607,6 +632,9 @@ Variables d'environnement :
 | 05/12 | Pas d'estimation de prix plutôt qu'une estimation sur des voitures différentes | Un prix faux est pire qu'une absence de prix pour le client |
 | 05/12 | Journal des incidents stocké chez Apify (clé-valeur) | Persistant malgré la mise en veille de Render, sans nouveau compte ni service |
 | 05/12 | Nom public : AutoVerdicts | Aligné sur le nom de domaine |
+| 07/12 | Valeur de marché réservée au Premium (outil DMG) | Demande du client ; supprime aussi le coût Apify par analyse publique |
+| 07/12 | Carte grise calculée dans le navigateur, en fourchette | Barèmes publics fixes ; la région change le montant sans rappeler le serveur |
+| 07/12 | Kilométrage : lecture neutre, sans pénalité annuelle | Demande du client : faible kilométrage ≠ compteur trafiqué |
 | 05/12 | Pas de « ping » extérieur pour empêcher la veille Render | Render le considère comme un abus de l'offre gratuite ; la vraie solution est l'instance Starter (7 $/mois) |
 
 ---

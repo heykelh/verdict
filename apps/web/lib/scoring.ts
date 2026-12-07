@@ -88,7 +88,8 @@ export function bilan(c: Candidate): Bilan {
   const sain = engs.length > 0 && moteur.confiance !== "probable" && engs.every((e) => e.problemes.length === 0);
   if (sain) m += 1;
   if (c.has_damage) m -= 6;
-  if (mf) m -= 2;
+  // Usure : kilométrage total, pas la moyenne annuelle (qui dépend de l'usage et du lieu de vie).
+  if (c.km > 200000) m -= 2; else if (c.km > 150000) m -= 1;
   if (age > 15) m -= 2; else if (age > 10) m -= 1;
   const meca: Note = {
     key: "meca", label: "Mécanique", value: clamp(m), verdict: "",
@@ -106,7 +107,6 @@ export function bilan(c: Candidate): Bilan {
   const ratio = fields.filter(filled).length / fields.length;
   let a = 18 * ratio;
   if (suspectPrix) a -= 6;
-  if (mf?.level === "warn") a -= 3;
   const annonce: Note = {
     key: "annonce", label: "Annonce", value: clamp(a), verdict: "",
     detail: `${Math.round(ratio * 100)} % des informations utiles sont renseignées par le vendeur.`,
@@ -152,7 +152,6 @@ export function bilan(c: Candidate): Bilan {
     else r -= 5;
   }
   if (diesel && c.annee < 2011) r -= 1;
-  if (kmAn && kmAn > 25000) r -= 2;
   if (c.km > 200000) r -= 3; else if (c.km > 150000) r -= 1;
   engs.forEach((e) => { r -= Math.min(e.defauts.length, 2); });
   if (age > 12) r -= 2;
@@ -235,7 +234,7 @@ export function bilan(c: Candidate): Bilan {
   if (prix.value !== null && prix.value >= 15) forts.push("Prix inférieur à celui des véhicules comparables.");
   if (engs[0]?.avantages[0]) forts.push(`${engs[0].label} : ${engs[0].avantages[0].toLowerCase()}.`);
   if (ca && (ca.classe === "0" || ca.classe === "1")) forts.push(`Crit'Air ${ca.classe}, peu exposé aux restrictions des ZFE.`);
-  if (!mf && kmAn) forts.push("Kilométrage cohérent avec l'âge du véhicule.");
+  if (mf?.level === "low") forts.push("Kilométrage faible pour l'âge, à confirmer par les relevés.");
   if (c.hu_ok === true) forts.push(fr ? "Contrôle technique à jour." : "Contrôle technique allemand (HU) à jour.");
   if (filled(c.previous_owners) && (c.previous_owners as number) <= 2) {
     forts.push(c.previous_owners === 1 ? "Un seul propriétaire déclaré." : `${c.previous_owners} propriétaires déclarés.`);
@@ -245,7 +244,7 @@ export function bilan(c: Candidate): Bilan {
   // Points de vigilance.
   const vig: string[] = [];
   engs.forEach((e) => e.problemes.forEach((p) => vig.push(`${e.label} : ${p.texte.charAt(0).toLowerCase()}${p.texte.slice(1)}.`)));
-  if (mf) vig.push(mf.level === "warn" ? "Kilométrage très bas pour l'âge : compteur à faire vérifier." : "Kilométrage élevé : usure à contrôler.");
+  if (mf?.level === "high") vig.push("Kilométrage élevé : entretien et usure à contrôler.");
   risks.forEach((x) => vig.push(x.endsWith(".") ? x : `${x}.`));
   if (ratio < 0.6) vig.push("Plusieurs informations n'ont pas été communiquées par le vendeur.");
   if (ca && !["0", "1", "2"].includes(ca.classe)) vig.push(`Crit'Air ${ca.classe} : circulation possiblement restreinte en ZFE.`);

@@ -286,11 +286,11 @@ function CandCard({ c, rank, fallback, market }: { c: Candidate; rank: number; f
         {mf && (
           <div style={{
             marginTop: 8, fontSize: 12, lineHeight: 1.45, borderRadius: 3, padding: "6px 9px",
-            border: `1px solid ${mf.level === "warn" ? RED : INK}`,
-            background: mf.level === "warn" ? "#f3e2b8" : "#e4d9b5",
+            border: `1px solid ${mf.level === "high" ? RED : INK}`,
+            background: mf.level === "high" ? "#f3e2b8" : "#e4d9b5",
           }}>
-            <span style={{ color: mf.level === "warn" ? RED : INK, fontWeight: 700 }}>
-              {mf.level === "warn" ? "Compteur : " : "Usure : "}
+            <span style={{ color: mf.level === "high" ? RED : INK, fontWeight: 700 }}>
+              {mf.level === "high" ? "Usure : " : "Kilométrage : "}
             </span>
             {mf.text}
           </div>
@@ -355,14 +355,15 @@ function CandCard({ c, rank, fallback, market }: { c: Candidate; rank: number; f
   );
 }
 
-const ONGLETS: { id: Market | "incidents"; href: string; label: string }[] = [
+const ONGLETS: { id: Market | "incidents" | "premium"; href: string; label: string }[] = [
   { id: "de", href: PAYS.de.href, label: PAYS.de.onglet },
   { id: "fr", href: PAYS.fr.href, label: PAYS.fr.onglet },
+  { id: "premium", href: "/admin/premium", label: "Analyse premium" },
   { id: "incidents", href: "/admin/incidents", label: "Incidents" },
 ];
 
-/** Onglets de l'admin : marchés et journal des incidents. */
-export function Onglets({ market }: { market: Market | "incidents" }) {
+/** Onglets de l'admin : marchés, analyse premium d'un lien et journal des incidents. */
+export function Onglets({ market }: { market: Market | "incidents" | "premium" }) {
   return (
     <nav style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }} aria-label="Admin">
       {ONGLETS.map((o) => (

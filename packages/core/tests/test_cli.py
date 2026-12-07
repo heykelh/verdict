@@ -13,7 +13,7 @@ def test_evaluation_complete():
     assert ev.quotes.marche_de_eur == 19250.0
     assert ev.verdict.valeur_estimee_exemplaire_eur == 21900.0
     assert ev.verdict.arbitrage_import.rentable is True
-    assert ev.verdict.arbitrage_import.marge_eur == 1474.0
+    assert ev.verdict.arbitrage_import.marge_eur == 1382.3
     assert ev.verdict.levier_negociation_eur == 1200.0
     assert ev.verdict.decision == "Import interessant"
     assert ev.lineage

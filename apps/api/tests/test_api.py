@@ -22,8 +22,8 @@ def test_evaluate_320d():
     body = r.json()
     v = body["evaluation"]["verdict"]
     assert v["decision"] == "Import interessant"
-    assert v["arbitrage_import"]["marge_eur"] == 1474.0
-    assert body["evaluation"]["tco"]["total_pose_fr_eur"] == 20426.0
+    assert v["arbitrage_import"]["marge_eur"] == 1382.3
+    assert body["evaluation"]["tco"]["total_pose_fr_eur"] == 20517.7
 
 
 def test_get_evaluation_roundtrip():

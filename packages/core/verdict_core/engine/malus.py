@@ -58,6 +58,16 @@ def malus_poids(masse_kg: int | None, carburant: str, poids_ref: dict) -> float:
 
 
 def refaction_occasion(montant_eur: float, annees_depuis_1re_immat: float, occ_ref: dict) -> float:
+    # Bareme officiel de decote par mois d'anciennete (occasions importees, depuis mars 2025).
+    table = occ_ref.get("decote_mois")
+    if table:
+        mois = max(1, round(annees_depuis_1re_immat * 12))
+        pct = 100
+        for borne, p in table:
+            if mois <= borne:
+                pct = p
+                break
+        return round(montant_eur * (1 - pct / 100), 2)
     taux = float(occ_ref.get("refaction_par_an", 0.0))
     taux_max = float(occ_ref.get("refaction_max", 1.0))
     reduction = min(taux * max(0.0, annees_depuis_1re_immat), taux_max)

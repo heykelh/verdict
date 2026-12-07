@@ -1,11 +1,13 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Candidate, MarketValue } from "@/lib/types";
 import { bilan, type Note } from "@/lib/scoring";
 import { PREUVE_LABEL, PREUVE_DETAIL, SOURCES_GENERALES, bestPreuve, type Source } from "@/lib/engines";
 import { CONFIANCE_LABEL } from "@/lib/powertrain";
 import { srcNom, isFr } from "@/lib/markets";
 import EngineAI, { type EngineAIInput } from "@/components/EngineAI";
+import { LogoMark } from "@/components/Logo";
+import { coutsFrance, REGIONS, type Fourchette } from "@/lib/couts";
 
 // État de l'estimation du prix de marché, lancée juste après l'analyse (annonces comparables en direct).
 export interface MarketState {
@@ -16,10 +18,22 @@ export interface MarketState {
 
 const CONF_LABEL: Record<string, string> = { elevee: "confiance élevée", moyenne: "confiance moyenne", faible: "confiance faible" };
 
+const eurN = (n: number) => Math.round(n).toLocaleString("fr-FR") + " €";
 const eur = (n: number | null | undefined) =>
   n === null || n === undefined ? "Non disponible" : Math.round(n).toLocaleString("fr-FR") + " €";
 const km = (n: number | null | undefined) =>
   n === null || n === undefined ? "Non renseigné" : n.toLocaleString("fr-FR") + " km";
+
+// Montant au centime près quand il en a (carte grise), sinon à l'euro.
+const eurC = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " €";
+const fourchette = (f: Fourchette) =>
+  f.bas === f.haut ? eurC(f.bas) : `${eurC(f.bas)} à ${eurC(f.haut)}`;
+
+// Champs de l'estimation de marché : réservés à l'offre Premium (outil DMG).
+const SANS_MARCHE: Partial<Candidate> = {
+  ecart_marche_pct: null, prix_marche_estime_eur: null, prix_marche_bas_eur: null,
+  prix_marche_haut_eur: null, prix_marche_n: null, prix_marche_confiance: null,
+};
 
 const tone = (v: number | null) => (v === null ? "var(--line)" : v >= 15 ? "var(--good)" : v >= 10 ? "var(--mid)" : "var(--low)");
 
@@ -92,12 +106,10 @@ const CSS = `
 .rp-check input:checked::after{content:"";width:5px;height:9px;border:solid #0E1520;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
 .rp-check input:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
 .rp-check.done span{color:var(--fog);text-decoration:line-through}
-.rp-top-actions{display:flex;justify-content:flex-end;gap:12px;align-items:center;margin:-6px 0 18px;flex-wrap:wrap}
 .rp-pdf{font:inherit;font-weight:600;font-size:14px;color:var(--chalk);background:transparent;border:1px solid var(--line);
   border-radius:999px;padding:9px 16px;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
 .rp-pdf:hover{border-color:var(--signal);color:var(--signal)}
 .rp-pdf:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
-.rp-pdf-hint{color:var(--fog);font-size:13px}
 .rp-printonly{display:none}
 .rp-badge{display:inline-block;font-size:12px;font-weight:600;border:1px solid currentColor;border-radius:999px;padding:1px 9px;margin-left:8px;vertical-align:1px}
 .rp-badge.officiel{color:var(--low)} .rp-badge.enquete{color:var(--mid)} .rp-badge.retours{color:var(--fog)}
@@ -109,6 +121,22 @@ const CSS = `
 .rp-loading{color:var(--fog);font-style:italic}
 .rp-conf{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;margin-left:10px;vertical-align:2px;border:1px solid currentColor}
 .rp-conf.certaine{color:var(--good)} .rp-conf.elevee{color:var(--signal)} .rp-conf.probable{color:var(--mid)}
+.rp-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:-6px 0 26px;flex-wrap:wrap}
+.rp-head-l{display:flex;align-items:center;gap:14px;color:var(--fog);font-size:13px}
+.rp-premium{border:1px dashed var(--line);border-radius:14px;padding:16px 18px;display:flex;gap:14px;align-items:flex-start;background:var(--panel)}
+.rp-premium b{display:block;font-weight:600;margin-bottom:2px}
+.rp-premium span{color:var(--fog);font-size:14px}
+.rp-lock{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--track);color:var(--mid)}
+.rp-select{font:inherit;font-size:14px;color:var(--chalk);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:8px;max-width:100%}
+.rp-total{font-family:'Cascadia Mono',ui-monospace,monospace;font-weight:400;font-size:24px;letter-spacing:-.04em}
+.rp-dets{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:8px;font-size:14px}
+.rp-dets li{display:grid;grid-template-columns:1fr auto;gap:4px 16px}
+.rp-dets li em{grid-column:1/-1;font-style:normal;color:var(--fog);font-size:13px}
+.rp-dets li b{font-weight:600;white-space:nowrap}
+.rp-more{margin-top:8px;font-size:14px}
+.rp-more summary{cursor:pointer;color:var(--signal);width:max-content}
+.rp-more summary:focus-visible{outline:2px solid var(--signal);outline-offset:2px;border-radius:4px}
+.rp-warn{color:var(--mid);font-size:14px;margin-top:8px}
 .rp-method{color:var(--fog);font-size:14px;line-height:1.6;max-width:72ch;margin-top:56px;padding-top:22px;border-top:1px solid var(--line)}
 .rp-method p{margin:0 0 10px}
 @media (max-width:860px){
@@ -152,7 +180,6 @@ function Dial({ value, size, stroke, animate, delay = 0 }: { value: number | nul
 // Espace insécable avant ? : ; ! (typographie française, évite les signes orphelins en fin de ligne).
 const nb = (s: string) => s.replace(/ ([?:;!])/g, " $1");
 
-const eurN = (n: number) => Math.round(n).toLocaleString("fr-FR") + " €";
 
 function SourceList({ sources }: { sources: Source[] }) {
   return (
@@ -167,6 +194,51 @@ function SourceList({ sources }: { sources: Source[] }) {
   );
 }
 
+// Valeur de marché (offre Premium) : estimation, écart, fourchette et annonces comparables.
+function MarketValueCell({ c, market }: { c: Candidate; market?: MarketState }) {
+  const mv = market?.data;
+  return (
+    <>
+      {c.prix_marche_estime_eur
+        ? <><b>{eur(c.prix_marche_estime_eur)}</b>
+            {c.ecart_marche_pct !== null && c.ecart_marche_pct !== undefined && (
+              <span style={{ color: c.ecart_marche_pct <= -40 ? "var(--low)" : c.ecart_marche_pct <= 0 ? "var(--good)" : "var(--mid)", fontWeight: 600, marginLeft: 10 }}>
+                {c.ecart_marche_pct <= -40
+                  ? `annonce ${Math.abs(Math.round(c.ecart_marche_pct))} % moins chère : prix anormalement bas, méfiance (arnaque ou défaut caché)`
+                  : c.ecart_marche_pct <= 0 ? `annonce ${Math.abs(Math.round(c.ecart_marche_pct))} % moins chère` : `annonce ${Math.round(c.ecart_marche_pct)} % plus chère`}
+              </span>
+            )}</>
+        : market?.state === "loading"
+          ? <span className="rp-loading">Recherche d'annonces comparables en cours (30 à 60 secondes)…</span>
+          : market?.state === "error"
+            ? <span>Estimation impossible pour le moment{market.error ? ` : ${market.error}` : ""}.</span>
+            : mv && mv.estimate === null ? <span>{mv.message || "Pas assez d'annonces comparables."}</span>
+            : "Non disponible"}
+      <span className="rp-sub">
+        {c.prix_marche_bas_eur && c.prix_marche_haut_eur
+          ? `Prix courant pour cette voiture : de ${eur(c.prix_marche_bas_eur)} à ${eur(c.prix_marche_haut_eur)}. `
+          : ""}
+        {c.prix_marche_n
+          ? `Calculé sur ${c.prix_marche_n} annonces comparables en ligne (${mv?.criteres || "même modèle, années et kilométrages proches"}), ${CONF_LABEL[c.prix_marche_confiance || ""] || "confiance moyenne"}, ajusté à l'âge, au kilométrage, au carburant et à la puissance.`
+          : "Estimée à partir d'annonces comparables en ligne, ajustée à l'âge, au kilométrage, au carburant et à la puissance."}
+      </span>
+      {mv?.comparables && mv.comparables.length > 0 && (
+        <>
+          <span className="rp-sub" style={{ marginTop: 10 }}>Annonces les plus proches :</span>
+          <ul className="rp-comps">
+            {mv.comparables.map((x, i) => (
+              <li key={i}>
+                {x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">{eurN(x.prix_eur)}</a> : <b>{eurN(x.prix_eur)}</b>}
+                {" "}· {x.annee} · {x.km.toLocaleString("fr-FR")} km{x.puissance_kw ? ` · ${x.puissance_kw} kW` : ""} · {srcNom(x.source)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
 // Styles du rapport imprimé : fond blanc, encre sombre, pas d'animation, pas de coupure au milieu d'un bloc.
 const PRINT_CSS = `
 @page{size:A4;margin:14mm 12mm}
@@ -176,6 +248,9 @@ html body .rp{--line:#D3DAE3;--track:#E4E9EF;--panel:#F4F6F9;--chalk:#101823;--f
 .rp-arc.anim{animation:none!important}
 .rp-noprint{display:none!important}
 .rp-printonly{display:block!important}
+.rp-head{margin:0 0 18px!important;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.rp-select{display:none!important}
+.rp-more summary{display:none}
 .rp-h{margin-top:30px!important;font-size:21px!important;break-after:avoid}
 .rp-top{grid-template-columns:auto 1fr auto!important;gap:24px!important}
 .rp-photo{width:170px!important;height:120px!important;order:0!important}
@@ -189,9 +264,28 @@ html body .rp{--line:#D3DAE3;--track:#E4E9EF;--panel:#F4F6F9;--chalk:#101823;--f
 
 // engineAI : lance l'analyse IA du moteur (payante, une fois par voiture grâce au cache serveur).
 // Désactivée pour l'exemple de la page d'accueil, affiché à chaque visite.
-export default function Report({ c, animate = true, market, engineAI = false }: { c: Candidate; animate?: boolean; market?: MarketState; engineAI?: boolean }) {
+// premium : affiche la valeur de marché estimée (offre Premium, outil DMG). Sinon, le bilan est
+// calculé sans elle et un encart indique qu'elle fait partie de l'offre Premium.
+export default function Report({ c: input, animate = true, market, engineAI = false, premium = false }: { c: Candidate; animate?: boolean; market?: MarketState; engineAI?: boolean; premium?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const raw = bilan(c);
+  const c: Candidate = premium ? input : { ...input, ...SANS_MARCHE };
+  const raw0 = bilan(c);
+  const raw = premium ? raw0 : {
+    ...raw0,
+    notes: raw0.notes.map((n) => n.key === "prix" && n.value === null
+      ? { ...n, verdict: "Offre Premium", detail: "L'écart au prix du marché, calculé sur des annonces comparables, fait partie de l'offre Premium." }
+      : n),
+  };
+  // Région de la carte grise : mémorisée dans ce navigateur, fourchette nationale par défaut.
+  const [region, setRegion] = useState<string>("");
+  useEffect(() => {
+    try { const v = window.localStorage.getItem("av-region"); if (v) setRegion(v); } catch { /* stockage indisponible */ }
+  }, []);
+  const choisirRegion = (v: string) => {
+    setRegion(v);
+    try { window.localStorage.setItem("av-region", v); } catch { /* stockage indisponible */ }
+  };
+  const couts = coutsFrance(c, region || null);
   const b = {
     ...raw, verdict: nb(raw.verdict), resume: nb(raw.resume),
     forts: raw.forts.map(nb), vigilances: raw.vigilances.map(nb), questions: raw.questions.map(nb),
@@ -231,7 +325,6 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
   const sticker = b.critair;
   const vehLine = [String(c.annee), km(c.km), c.carburant, c.puissance_kw ? `${c.puissance_kw} kW` : null]
     .filter(Boolean).join(", ");
-  const mv = market?.data;
   const today = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
 
   // Rapport PDF : le bilan est recopié dans une fenêtre propre (fond blanc), puis la boîte
@@ -247,6 +340,7 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
       + `<meta name="viewport" content="width=device-width,initial-scale=1"><style>${CSS}${PRINT_CSS}</style></head>`
       + `<body>${node.outerHTML}</body></html>`);
     w.document.close();
+    w.document.querySelectorAll("details").forEach((d) => { d.open = true; });
     const go = () => { w.focus(); w.print(); };
     const imgs = Array.from(w.document.images);
     if (imgs.length === 0) { setTimeout(go, 300); return; }
@@ -260,20 +354,20 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
     <div className="rp" ref={rootRef}>
       <style>{CSS}</style>
 
-      <div className="rp-top-actions rp-noprint">
-        <span className="rp-pdf-hint">Dans la fenêtre qui s'ouvre, choisissez « Enregistrer au format PDF ».</span>
-        <button type="button" className="rp-pdf" onClick={downloadPdf} disabled={market?.state === "loading"}
-          title={market?.state === "loading" ? "Attendez la fin de l'estimation du prix" : "Télécharger le rapport en PDF"}>
+      <div className="rp-head">
+        <div className="rp-head-l">
+          <span className="rp-noprint"><LogoMark height={24} tone="light" /></span>
+          <span className="rp-printonly"><LogoMark height={24} tone="dark" /></span>
+          <span>Rapport édité le {today}</span>
+        </div>
+        {c.url && <div className="rp-printonly" style={{ color: "var(--fog)", fontSize: 11, wordBreak: "break-all", width: "100%" }}>Annonce : {c.url}</div>}
+        <button type="button" className="rp-pdf rp-noprint" onClick={downloadPdf} disabled={premium && market?.state === "loading"}
+          title="Dans la fenêtre qui s'ouvre, choisissez « Enregistrer au format PDF »">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {market?.state === "loading" ? "Estimation du prix en cours…" : "Télécharger le rapport (PDF)"}
+          {premium && market?.state === "loading" ? "Estimation du prix en cours…" : "Rapport PDF"}
         </button>
-      </div>
-
-      <div className="rp-printonly" style={{ marginBottom: 18, paddingBottom: 10, borderBottom: "1px solid var(--line)" }}>
-        <strong style={{ fontSize: 16 }}>Rapport AutoVerdicts</strong> · édité le {today}
-        {c.url && <div style={{ color: "var(--fog)", fontSize: 11, wordBreak: "break-all" }}>Annonce : {c.url}</div>}
       </div>
 
       <div className="rp-top">
@@ -340,54 +434,57 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
       <dl className="rp-rows" style={{ marginTop: 18 }}>
         <div className="rp-row"><dt>Prix de l'annonce</dt><dd><b>{eur(c.prix_eur)}</b></dd></div>
         <div className="rp-row"><dt>Valeur de marché estimée</dt><dd>
-          {c.prix_marche_estime_eur
-            ? <><b>{eur(c.prix_marche_estime_eur)}</b>
-                {c.ecart_marche_pct !== null && c.ecart_marche_pct !== undefined && (
-                  <span style={{ color: c.ecart_marche_pct <= -40 ? "var(--low)" : c.ecart_marche_pct <= 0 ? "var(--good)" : "var(--mid)", fontWeight: 600, marginLeft: 10 }}>
-                    {c.ecart_marche_pct <= -40
-                      ? `annonce ${Math.abs(Math.round(c.ecart_marche_pct))} % moins chère : prix anormalement bas, méfiance (arnaque ou défaut caché)`
-                      : c.ecart_marche_pct <= 0 ? `annonce ${Math.abs(Math.round(c.ecart_marche_pct))} % moins chère` : `annonce ${Math.round(c.ecart_marche_pct)} % plus chère`}
-                  </span>
-                )}</>
-            : market?.state === "loading"
-              ? <span className="rp-loading">Recherche d'annonces comparables en cours (30 à 60 secondes)…</span>
-              : market?.state === "error"
-                ? <span>Estimation impossible pour le moment{market.error ? ` : ${market.error}` : ""}.</span>
-                : mv && mv.estimate === null ? <span>{mv.message || "Pas assez d'annonces comparables."}</span>
-                : "Non disponible"}
-          <span className="rp-sub">
-            {c.prix_marche_bas_eur && c.prix_marche_haut_eur
-              ? `Prix courant pour cette voiture : de ${eur(c.prix_marche_bas_eur)} à ${eur(c.prix_marche_haut_eur)}. `
-              : ""}
-            {c.prix_marche_n
-              ? `Calculé sur ${c.prix_marche_n} annonces comparables en ligne (${mv?.criteres || "même modèle, années et kilométrages proches"}), ${CONF_LABEL[c.prix_marche_confiance || ""] || "confiance moyenne"}, ajusté à l'âge, au kilométrage, au carburant et à la puissance.`
-              : "Estimée à partir d'annonces comparables en ligne, ajustée à l'âge, au kilométrage, au carburant et à la puissance."}
-          </span>
-          {mv?.comparables && mv.comparables.length > 0 && (
-            <>
-              <span className="rp-sub" style={{ marginTop: 10 }}>Annonces les plus proches :</span>
-              <ul className="rp-comps">
-                {mv.comparables.map((x, i) => (
-                  <li key={i}>
-                    {x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">{eurN(x.prix_eur)}</a> : <b>{eurN(x.prix_eur)}</b>}
-                    {" "}· {x.annee} · {x.km.toLocaleString("fr-FR")} km{x.puissance_kw ? ` · ${x.puissance_kw} kW` : ""} · {srcNom(x.source)}
-                  </li>
-                ))}
-              </ul>
-            </>
+          {premium ? <MarketValueCell c={c} market={market} /> : (
+            <div className="rp-premium">
+              <span className="rp-lock" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+              </span>
+              <div>
+                <b>Offre Premium</b>
+                <span>Valeur de marché de cette voiture et écart de prix, calculés en direct sur des annonces comparables (même modèle, carburant, puissance, années et kilométrages voisins).</span>
+              </div>
+            </div>
           )}
         </dd></div>
-        {fr ? (
-          <div className="rp-row"><dt>Coût d'achat</dt><dd>
-            <b>{c.cout_pose_estime_eur ? `environ ${eur(c.cout_pose_estime_eur)}` : eur(c.prix_eur)}</b>
-            <span className="rp-sub">Voiture déjà immatriculée en France : ni frais d'import ni malus à l'achat. Prévoir en plus la carte grise de changement de titulaire (selon la puissance fiscale et la région).</span>
-          </dd></div>
-        ) : (
-          <div className="rp-row"><dt>Coût une fois immatriculée en France</dt><dd>
-            <b>{c.cout_pose_estime_eur ? `environ ${eur(c.cout_pose_estime_eur)}` : "Non disponible"}</b>
-            <span className="rp-sub">Prix d'achat, frais d'import (transport, quitus fiscal, carte grise) et malus écologique 2026 (CO2 et poids).</span>
+        <div className="rp-row"><dt>Carte grise</dt><dd>
+          <b>{fourchette(couts.carteGrise)}</b>
+          <span className="rp-sub">{couts.region ? `Tarif ${couts.region.nom}.` : "Selon votre région : choisissez-la pour le montant exact."}</span>
+          <select className="rp-select" value={region} onChange={(e) => choisirRegion(e.target.value)} aria-label="Région de la carte grise">
+            <option value="">Toutes les régions de métropole</option>
+            {REGIONS.map((r) => <option key={r.code} value={r.code}>{r.nom} ({r.cv.toLocaleString("fr-FR")} € par CV)</option>)}
+          </select>
+          <details className="rp-more">
+            <summary>Détail du calcul</summary>
+            <ul className="rp-dets">
+              {couts.lignes.map((l) => (
+                <li key={l.label}><span>{l.label}</span><b>{l.montant ? fourchette(l.montant) : "Non calculable"}</b><em>{nb(l.detail)}</em></li>
+              ))}
+            </ul>
+          </details>
+        </dd></div>
+        {couts.frais.length > 0 && (
+          <div className="rp-row"><dt>Frais d'import</dt><dd>
+            <b>{fourchette({ bas: couts.frais.reduce((t, l) => t + (l.montant?.bas || 0), 0), haut: couts.frais.reduce((t, l) => t + (l.montant?.haut || 0), 0) })}</b>
+            <span className="rp-sub">Rapatriement, certificat de conformité, contrôle technique et plaques (estimations courantes).</span>
+            <details className="rp-more">
+              <summary>Détail des frais</summary>
+              <ul className="rp-dets">
+                {couts.frais.map((l) => (
+                  <li key={l.label}><span>{l.label}</span><b>{l.montant ? fourchette(l.montant) : "—"}</b><em>{nb(l.detail)}</em></li>
+                ))}
+              </ul>
+            </details>
           </dd></div>
         )}
+        <div className="rp-row"><dt>{fr ? "Coût total, carte grise comprise" : "Coût total une fois immatriculée en France"}</dt><dd>
+          <span className="rp-total">{fourchette(couts.total)}</span>
+          <span className="rp-sub">
+            {fr
+              ? "Prix de l'annonce et carte grise de changement de titulaire. Voiture déjà immatriculée en France : ni malus ni frais d'import."
+              : "Prix de l'annonce, carte grise avec malus, et frais d'import. Fourchette basse et haute ; choisissez votre région pour l'affiner."}
+          </span>
+          {couts.avertissements.map((t, i) => <div key={i} className="rp-warn">{nb(t)}</div>)}
+        </dd></div>
       </dl>
 
       {sticker && (
@@ -411,8 +508,8 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
       <dl className="rp-rows" style={{ marginTop: 18 }}>
         <div className="rp-row"><dt>Kilométrage affiché</dt><dd><b>{km(c.km)}</b></dd></div>
         <div className="rp-row"><dt>Moyenne par an</dt><dd>{b.kmAn ? `${b.kmAn.toLocaleString("fr-FR")} km` : "Non calculable"}</dd></div>
-        <div className="rp-row"><dt>Lecture</dt><dd style={{ color: b.mileage?.level === "warn" ? "var(--low)" : undefined }}>
-          {b.mileage ? b.mileage.text : "Cohérent avec l'âge du véhicule."}
+        <div className="rp-row"><dt>Lecture</dt><dd>
+          {b.mileage ? nb(b.mileage.text) : "Dans la fourchette habituelle (5 000 à 30 000 km par an selon l'usage et la région)."}
         </dd></div>
       </dl>
 
@@ -476,8 +573,9 @@ export default function Report({ c, animate = true, market, engineAI = false }: 
       </div>
 
       <div className="rp-method">
-        <p><strong style={{ color: "var(--chalk)", fontWeight: 600 }}>Comment les notes sont calculées.</strong> Chaque note sur 20 applique des règles fixes et identiques pour toutes les annonces : problèmes documentés et sourcés du moteur, âge, kilométrage, complétude de l'annonce, contrôle technique, dommages déclarés, Crit'Air, et évaluation de prix quand elle existe. La note globale est une moyenne pondérée des seules notes évaluées.</p>
-        <p>Le prix de marché est calculé en direct sur des annonces comparables (même modèle, carburant et puissance proches, années et kilométrages voisins), sans les annonces accidentées, en doublon ou aberrantes : une régression sur l'âge et le kilométrage donne le prix attendu pour cette voiture, et la fourchette correspond au prix courant, du quart le moins cher au quart le plus cher.</p>
+        <p><strong style={{ color: "var(--chalk)", fontWeight: 600 }}>Comment les notes sont calculées.</strong> Chaque note sur 20 applique des règles fixes et identiques pour toutes les annonces : problèmes documentés et sourcés du moteur, âge, kilométrage, complétude de l'annonce, contrôle technique, dommages déclarés, Crit'Air, et évaluation de prix du site d'annonce quand elle existe. La note globale est une moyenne pondérée des seules notes évaluées.</p>
+        {premium && <p>Le prix de marché est calculé en direct sur des annonces comparables (même modèle, carburant et puissance proches, années et kilométrages voisins), sans les annonces accidentées, en doublon ou aberrantes : une régression sur l'âge et le kilométrage donne le prix attendu pour cette voiture, et la fourchette correspond au prix courant, du quart le moins cher au quart le plus cher.</p>}
+        <p>La carte grise suit le calcul officiel 2026 : puissance fiscale × tarif du cheval fiscal de la région (moitié prix à partir de 10 ans) + 13,76 € de taxes fixes ; pour une voiture importée, malus CO2 et malus au poids du barème de l'année de 1re immatriculation, réduits de la décote forfaitaire liée à l'âge. Les frais d'import sont des estimations courantes.</p>
         <p>Les données viennent de l'annonce, donc du vendeur, et ne sont pas vérifiées. Ce bilan est indicatif : ce n'est ni une expertise ni un conseil d'achat, et il ne remplace pas vos propres vérifications.</p>
         <p style={{ marginBottom: 4 }}>Pour vérifier les rappels et la fiabilité d'un modèle :</p>
         <SourceList sources={SOURCES_GENERALES} />

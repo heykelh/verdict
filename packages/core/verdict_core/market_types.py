@@ -54,6 +54,9 @@ class Candidate(BaseModel):
     previous_owners: int | None = None
     co2_gkm: int | None = None
     masse_kg: int | None = None
+    # Carte grise : puissance fiscale donnee par l'annonce (sites francais) et mois de 1re immatriculation.
+    cv_fiscaux: int | None = None
+    mois_immat: int | None = None
     ecart_marche_pct: float | None = None
     prix_marche_estime_eur: float | None = None
     # Fourchette du marche (quart le moins cher / quart le plus cher), nombre de comparables, confiance.

@@ -230,3 +230,15 @@ def test_modele_du_site_nettoye():
     assert clean_site_model("Weitere A-Klasse") == "A-Klasse"
     assert clean_site_model("3er Reihe") == "3er"
     assert clean_site_model(None) is None
+
+
+def test_carte_grise_puissance_fiscale_et_mois_immat():
+    # Leboncoin donne la puissance fiscale et le mois de 1re immatriculation ; La Centrale la puissance fiscale.
+    lbc = {**LBC, "vehicle": {**LBC["vehicle"], "fiscalPower": 5}}
+    c = ss.to_candidate(ss.normalize("leboncoin", lbc))
+    assert c.cv_fiscaux == 5 and c.mois_immat == 8
+    c = ss.to_candidate(ss.normalize("lacentrale", {**LC, "fiscalHorsePower": 4}))
+    assert c.cv_fiscaux == 4 and c.mois_immat is None
+    # Format mobile.de / AutoScout24 : « 2011-07-01 » ou « 06/2025 ».
+    assert ss._month("2011-07-01") == 7 and ss._month("06/2025") == 6 and ss._month("2015") is None
+    assert ss._cv("120") is None      # valeur aberrante ignoree

@@ -19,12 +19,12 @@ def test_bmw_320d_importee_4_ans():
         annees_depuis_1re_immat=4, malus_ref=MALUS_2026,
         import_costs=costs, remise_en_etat_eur=800,
     )
-    # malus brut co2 310 -> refaction 40% -> 186 ; poids 1000 -> 600
-    assert res.tco.malus_co2_eur == 186.0
-    assert res.tco.malus_poids_eur == 600.0
+    # Bareme officiel de decote : 48 mois -> 33 %. CO2 310 -> 207,7 ; masse (1600-1500)*10 = 1000 -> 670
+    assert res.tco.malus_co2_eur == 207.7
+    assert res.tco.malus_poids_eur == 670.0
     assert res.co2_approx is False
-    # 18000 + 186 + 600 + 1640 (import) + 800 (remise)
-    assert res.total_pose_fr_eur == 21226.0
+    # 18000 + 207,7 + 670 + 1640 (import) + 800 (remise)
+    assert res.total_pose_fr_eur == 21317.7
 
 
 def test_ref_2026_parse():

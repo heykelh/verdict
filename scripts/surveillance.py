@@ -18,10 +18,12 @@ Mode complet (payant, faible) :
     fraiche, puis cette annonce est lue par son lien, exactement comme le fait l'analyse d'un client.
     On teste donc la lecture des annonces sans avoir a fournir de lien. Plafond : 24 appels Apify.
 
-Une alerte n'est envoyee qu'une fois, puis rappelee toutes les 6 heures tant que le souci dure ;
-un message « retabli » part quand il disparait. L'etat est garde dans le stockage Apify
-« verdict-incidents » (enregistrement « surveillance-etat »). Le lundi, le mode complet envoie aussi
-un court bilan « tout va bien », pour savoir que la surveillance elle-meme tourne.
+Notifications :
+- mode complet (chaque matin) : TOUJOURS un rapport, que tout aille bien ou non. Il detaille chaque
+  verification ; pour chaque souci, il dit pourquoi et comment reparer.
+- mode rapide (toutes les heures) : seulement en cas de souci, une fois, puis rappel toutes les
+  6 heures tant qu'il dure ; un message « retabli » quand il disparait.
+L'etat est garde dans le stockage Apify « verdict-incidents » (enregistrement « surveillance-etat »).
 
 Variables : VERDICT_APIFY_TOKEN, VERDICT_NTFY_TOPIC (sinon affichage seul), VERDICT_API_URL,
 VERDICT_SITE_URL.
@@ -97,20 +99,23 @@ def check_site(alertes: dict) -> str:
         return "site injoignable"
     if code not in (200, 401):
         alertes["site"] = f"Le site {SITE_URL} repond par une erreur HTTP {code}."
-    return f"site HTTP {code}"
+    return "site en ligne" + (" (protege par mot de passe)" if code == 401 else "")
+
+
+def usage_apify() -> tuple[float | None, float | None]:
+    d = (apify("GET", "/users/me/limits") or {}).get("data", {})
+    return (d.get("current") or {}).get("monthlyUsageUsd"), (d.get("limits") or {}).get("maxMonthlyUsageUsd")
 
 
 def check_quota(alertes: dict) -> str:
-    d = (apify("GET", "/users/me/limits") or {}).get("data", {})
-    used = (d.get("current") or {}).get("monthlyUsageUsd")
-    cap = (d.get("limits") or {}).get("maxMonthlyUsageUsd")
+    used, cap = usage_apify()
     if not used or not cap:
         return "quota Apify illisible"
     pct = 100 * used / cap
     if pct >= 80:
         alertes["quota"] = (f"Quota Apify du mois utilise a {pct:.0f} % ({used:.2f} $ sur {cap:.2f} $). "
                             "Au-dela de la limite, plus aucune analyse ne fonctionne.")
-    return f"quota Apify {pct:.0f} %"
+    return f"quota Apify du mois : {pct:.0f} % ({used:.2f} $ sur {cap:.2f} $)"
 
 
 def acteurs() -> dict[str, list[str]]:
@@ -133,7 +138,7 @@ def check_acteurs(alertes: dict) -> tuple[str, dict]:
                                             "par son auteur : il faut prevoir un remplacant.")
         except urllib.error.HTTPError as e:
             alertes[f"acteur:{act}"] = f"L'acteur Apify {act} ({', '.join(sites)}) est introuvable (HTTP {e.code})."
-    return f"{len(acteurs())} acteurs verifies", ids
+    return f"{len(acteurs())} acteurs Apify disponibles", ids
 
 
 def check_passages(alertes: dict, ids: dict, heures: int = 2) -> str:
@@ -157,7 +162,8 @@ def check_passages(alertes: dict, ids: dict, heures: int = 2) -> str:
             alertes[f"passages:{act}"] = (f"{ko} passages sur {n} en echec ces {heures} dernieres heures pour "
                                           f"{act} ({sites}) : les analyses des clients sur ce site echouent.")
     total = sum(v[0] for v in stats.values())
-    return f"{total} passages Apify sur {heures} h"
+    ko = sum(v[1] for v in stats.values())
+    return f"{total} passage(s) Apify ces {heures} dernieres heures, dont {ko} en echec"
 
 
 # --- verifications du mode complet ----------------------------------------------------------
@@ -203,14 +209,55 @@ def sonder_site(src: str, alertes: dict) -> str:
         items = ss.fetch_ad(src, c0.url)
         c = ss.to_candidate(items[0]) if items else None
         if not c or not (c.prix_eur and c.km is not None and c.annee):
-            raise RuntimeError("annonce lue mais prix, kilometrage ou annee absents")
+            raise RuntimeError("annonce lue mais prix, kilometrage ou annee absents. " + diagnostic(items, c0))
     except Plafond:
         raise
     except Exception as e:
         alertes[f"lecture:{src}"] = (f"{nom} : la lecture d'une annonce par son lien echoue, donc l'analyse "
-                                     f"des clients aussi ({str(e)[:220]}). Annonce testee : {c0.url}")
+                                     f"des clients aussi ({str(e)[:700]}). Annonce testee : {c0.url}")
         return f"{nom} : lecture en echec"
     return f"{nom} : OK ({len(cands)} annonces, lecture {c.prix_eur} EUR)"
+
+
+def diagnostic(items: list, c0) -> str:
+    """Ce que le site a vraiment renvoye, pour comprendre sans relancer : nombre d'annonces, champs
+    presents, valeurs lues, et ce que la recherche avait trouve pour la meme annonce."""
+    if not items:
+        return "Aucune annonce renvoyee."
+    it = items[0] if isinstance(items[0], dict) else {}
+    err = next((str(it[k])[:120] for k in ("error", "errorMessage", "message", "#error") if it.get(k)), None)
+    vals = {k: it.get(k) for k in ("price", "mileageKm", "mileage", "firstRegistration", "year") if k in it}
+    champs = ", ".join(list(it.keys())[:25])
+    vu = f"La recherche avait lu : {c0.prix_eur} EUR, {c0.km} km, {c0.annee}." if c0 else ""
+    return (f"{len(items)} annonce(s) renvoyee(s). " + (f"Message du site : {err}. " if err else "")
+            + f"Valeurs lues : {vals or 'aucune'}. Champs presents : {champs or 'aucun'}. {vu}")
+
+
+# Comment reparer, selon le type de souci (debut de la cle d'alerte).
+REPARER = {
+    "site": "Ouvrir Vercel > Deployments : si le dernier deploiement est en erreur, relancer le precedent "
+            "(Redeploy). Verifier aussi le domaine chez OVH (DNS) s'il ne repond plus du tout.",
+    "quota": "Apify > Billing > Limits : relever la limite ou passer au forfait superieur. Apify > Runs "
+             "montre quel acteur consomme le plus.",
+    "acteur": "L'acteur a ete retire ou abandonne par son auteur : chercher un remplacant pour ce site sur "
+              "Apify Store, puis changer son nom dans search_sources.py (_ACTORS ou LBC_DETAILS).",
+    "passages": "Apify > Runs, filtrer sur cet acteur, ouvrir un passage en echec et lire le Log : site qui "
+                "bloque, presentation changee, ou credit epuise. Les incidents des clients sont dans "
+                "/admin/incidents.",
+    "serveur": "Render > Logs : chercher une erreur au demarrage, puis Manual Deploy. Verifier que le "
+               "service n'est pas suspendu (Render > Dashboard).",
+    "recherche": "Le site bloque l'acteur ou a change sa presentation : Apify > Runs > dernier passage de "
+                 "l'acteur de ce site, onglet Output. Vide : relancer plus tard, puis chercher un autre "
+                 "acteur si ca dure. Rempli mais illisible : me transmettre l'Output pour adapter la lecture.",
+    "lecture": "La recherche marche mais la lecture par lien echoue, donc les analyses des clients sur ce "
+               "site aussi : Apify > Runs > dernier passage de l'acteur, onglet Output. Si les champs ont "
+               "change de nom, me transmettre l'Output pour adapter la lecture ; si le site bloque, "
+               "reessayer plus tard.",
+}
+
+
+def reparer(cle: str) -> str:
+    return REPARER.get(cle.split(":")[0], "Voir le journal de l'onglet Actions du depot GitHub.")
 
 
 def check_sources(alertes: dict, sources: list[str]) -> list[str]:
@@ -236,31 +283,61 @@ def check_sources(alertes: dict, sources: list[str]) -> list[str]:
     return lignes
 
 
-# --- envoi des alertes ----------------------------------------------------------------------
+# --- envoi des notifications ---------------------------------------------------------------
+MODE_CLE = ("serveur", "recherche:", "lecture:")      # verifiees seulement le matin (mode complet)
+
+
+def mode_de(cle: str) -> str:
+    return "complet" if cle.startswith(MODE_CLE) else "rapide"
+
+
+def bloc_souci(cle: str, msg: str) -> str:
+    return f"PROBLEME : {msg}\nCOMMENT REPARER : {reparer(cle)}"
+
+
 def publier(mode: str, alertes: dict, resume: list[str], sid: str | None) -> None:
     now = time.time()
     etat = lire_etat(sid) if sid else {}
-    nouvelles, retablies = [], []
-    for k, msg in alertes.items():
-        e = etat.get(k)
-        if not e or now - e.get("envoi", 0) >= RAPPEL_H * 3600:
-            nouvelles.append(("(toujours) " if e else "") + msg)
-            etat[k] = {"mode": mode, "depuis": (e or {}).get("depuis", now), "envoi": now, "msg": msg}
-    for k in [k for k, e in etat.items() if e.get("mode") == mode and k not in alertes]:
-        retablies.append(etat.pop(k)["msg"])
     print("\n".join(resume))
-    for m in nouvelles:
+    for k, m in alertes.items():
         print("ALERTE", m)
-    if nouvelles:
-        notify.send(f"AutoVerdicts : {len(nouvelles)} souci(s) detecte(s)", "\n\n".join(nouvelles),
-                    priority="urgente" if any(k in ("serveur", "site") or k.startswith("lecture:") for k in alertes)
-                    else "haute", tags=["rotating_light"], click=f"{SITE_URL}/admin/incidents")
-    if retablies:
-        notify.send("AutoVerdicts : retabli", "Ces soucis ont disparu :\n\n" + "\n\n".join(retablies),
-                    priority="normale", tags=["white_check_mark"])
-    if mode == "complet" and not alertes and datetime.now(timezone.utc).weekday() == 0:
-        notify.send("AutoVerdicts : tout va bien", "Bilan hebdomadaire de la surveillance :\n" + "\n".join(resume),
-                    priority="basse", tags=["green_circle"])
+        print("  REPARER", reparer(k))
+
+    if mode == "complet":
+        # Rapport quotidien, toujours envoye.
+        retablis = [e["msg"] for k, e in etat.items() if mode_de(k) == "complet" and k not in alertes]
+        corps = ["Verifications faites :", *[f"- {l}" for l in resume[1:]]]
+        if alertes:
+            corps += ["", f"{len(alertes)} souci(s) :"] + [bloc_souci(k, m) for k, m in alertes.items()]
+        if retablis:
+            corps += ["", "Retabli depuis le dernier rapport :"] + [f"- {m}" for m in retablis]
+        titre = (f"AutoVerdicts : {len(alertes)} souci(s) ce matin" if alertes
+                 else "AutoVerdicts : tout fonctionne")
+        notify.send(titre, "\n".join(corps), priority="haute" if alertes else "basse",
+                    tags=["rotating_light"] if alertes else ["white_check_mark"],
+                    click=f"{SITE_URL}/admin/incidents")
+        for k in [k for k in etat if mode_de(k) == "complet" and k not in alertes]:
+            etat.pop(k)
+        for k, m in alertes.items():
+            # Le rapport vaut envoi : le mode rapide ne renvoie pas le meme souci tout de suite.
+            etat[k] = {"mode": mode_de(k), "depuis": etat.get(k, {}).get("depuis", now), "envoi": now, "msg": m}
+    else:
+        nouvelles, retablies = [], []
+        for k, msg in alertes.items():
+            e = etat.get(k)
+            if not e or now - e.get("envoi", 0) >= RAPPEL_H * 3600:
+                nouvelles.append(("(toujours) " if e else "") + bloc_souci(k, msg))
+                etat[k] = {"mode": "rapide", "depuis": (e or {}).get("depuis", now), "envoi": now, "msg": msg}
+        for k in [k for k, e in etat.items() if mode_de(k) == "rapide" and k not in alertes]:
+            retablies.append(etat.pop(k)["msg"])
+        if nouvelles:
+            urgent = any(k in ("serveur", "site") for k in alertes)
+            notify.send(f"AutoVerdicts : {len(nouvelles)} souci(s) detecte(s)", "\n\n".join(nouvelles),
+                        priority="urgente" if urgent else "haute", tags=["rotating_light"],
+                        click=f"{SITE_URL}/admin/incidents")
+        if retablies:
+            notify.send("AutoVerdicts : retabli", "Ces soucis ont disparu :\n\n" + "\n\n".join(retablies),
+                        priority="normale", tags=["white_check_mark"])
     if sid:
         ecrire_etat(sid, etat)
 
@@ -286,7 +363,11 @@ def main(argv=None) -> int:
     if a.mode == "complet":
         resume.append(check_serveur(alertes))
         sources = a.sources.split(",") if a.sources else ss.MARKETS["fr"] + ss.MARKETS["de"]
+        avant = usage_apify()[0]
         resume.extend(check_sources(alertes, sources))
+        apres = usage_apify()[0]
+        if avant is not None and apres is not None and apres >= avant:
+            resume.append(f"cout de la verification : environ {apres - avant:.2f} $ (chiffre Apify, parfois en retard)")
     sid = None if a.sans_etat else store_id()
     publier(a.mode, alertes, resume, sid)
     return 0

@@ -628,6 +628,15 @@ Variables d'environnement :
     part quand le souci disparaît ; bilan « tout va bien » le lundi ; notification aussi si la
     surveillance elle-même plante.
 - Secrets GitHub : `VERDICT_APIFY_TOKEN`, `VERDICT_NTFY_TOPIC`. Tests : 120 au vert.
+
+### 21/12/2026 — Rapport quotidien de surveillance
+- Premier passage complet réel : 5 sites sur 6 OK, **mobile.de en échec à la lecture par lien**
+  (« prix, kilométrage ou année absents ») alors que la recherche marche ; cause à confirmer avec
+  la sortie (Output) du passage Apify.
+- Le passage du matin envoie désormais **toujours un rapport** sur ntfy : chaque vérification, le coût
+  approximatif en Apify, et pour chaque souci « PROBLÈME » + « COMMENT RÉPARER ». Les alertes horaires
+  restent réservées aux soucis. En cas d'échec de lecture, le rapport montre ce que le site a vraiment
+  renvoyé (champs, valeurs) et ce que la recherche avait lu pour la même annonce.
 ---
 
 ## 5. Registre des décisions

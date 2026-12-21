@@ -36,20 +36,47 @@ def test_quota_et_passages(monkeypatch):
     assert list(k for k in al if k.startswith("passages")) == [f"passages:{sv.ss.LBC_DETAILS}"]
 
 
-def test_alerte_envoyee_une_fois_puis_retablie(monkeypatch, envois):
+def _etat(monkeypatch):
     etat = {}
     monkeypatch.setattr(sv, "lire_etat", lambda sid: etat)
-    monkeypatch.setattr(sv, "ecrire_etat", lambda sid, e: etat.update(e) or [etat.pop(k) for k in list(etat) if k not in e])
+    monkeypatch.setattr(sv, "ecrire_etat", lambda sid, e: None)       # publier modifie l'etat en place
+    return etat
+
+
+def test_alerte_horaire_une_fois_puis_retablie(monkeypatch, envois):
+    etat = _etat(monkeypatch)
     sv.publier("rapide", {"quota": "Quota a 85 %"}, ["r"], "x")
     sv.publier("rapide", {"quota": "Quota a 86 %"}, ["r"], "x")      # pas de 2e envoi avant 6 h
     assert len(envois) == 1 and "souci" in envois[0][0]
+    assert "COMMENT REPARER" in envois[0][1] and "Billing" in envois[0][1]
     etat["quota"]["envoi"] = time.time() - 7 * 3600                   # 7 h plus tard : rappel
     sv.publier("rapide", {"quota": "Quota a 90 %"}, ["r"], "x")
     assert len(envois) == 2 and "(toujours)" in envois[1][1]
-    sv.publier("complet", {}, ["r"], "x")                             # l'autre mode ne le retablit pas
-    assert "quota" in etat
     sv.publier("rapide", {}, ["r"], "x")
     assert "retabli" in envois[-1][0] and "quota" not in etat
+
+
+def test_rapport_du_matin_toujours_envoye(monkeypatch, envois):
+    etat = _etat(monkeypatch)
+    resume = ["Surveillance complet", "site en ligne", "Leboncoin : OK (5 annonces, lecture 3900 EUR)"]
+    sv.publier("complet", {}, resume, "x")
+    assert envois[-1][0] == "AutoVerdicts : tout fonctionne" and "Leboncoin : OK" in envois[-1][1]
+    sv.publier("complet", {"lecture:mobile_de": "mobile.de : la lecture echoue"}, resume, "x")
+    t, m, prio = envois[-1]
+    assert "1 souci" in t and prio == "haute" and "Output" in m and "mobile.de : la lecture echoue" in m
+    # Le mode horaire ne repete pas un souci du matin, et le rapport suivant dit qu'il est retabli.
+    n = len(envois)
+    sv.publier("rapide", {}, ["r"], "x")
+    assert len(envois) == n and "lecture:mobile_de" in etat
+    sv.publier("complet", {}, resume, "x")
+    assert "Retabli" in envois[-1][1] and "lecture:mobile_de" not in etat
+
+
+def test_diagnostic_de_lecture():
+    c0 = SimpleNamespace(prix_eur=31990, km=45000, annee=2021)
+    d = sv.diagnostic([{"price": 31990, "mileageKm": None, "title": "Golf GTI"}], c0)
+    assert "mileageKm" in d and "31990 EUR, 45000 km, 2021" in d
+    assert sv.diagnostic([], c0) == "Aucune annonce renvoyee."
 
 
 def test_sonde_d_un_site(monkeypatch):

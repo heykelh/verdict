@@ -637,6 +637,10 @@ Variables d'environnement :
   approximatif en Apify, et pour chaque souci « PROBLÈME » + « COMMENT RÉPARER ». Les alertes horaires
   restent réservées aux soucis. En cas d'échec de lecture, le rapport montre ce que le site a vraiment
   renvoyé (champs, valeurs) et ce que la recherche avait lu pour la même annonce.
+- **Cause mobile.de** (second passage, 14 h 40) : l'acteur `topapi~mobile-de-listings-scraper` ne
+  renvoie **aucune annonce** pour un lien « auto-inserat/<nom>/<id>.html » (il le lisait le 05/12).
+  Correction : second essai avec la forme classique « fahrzeuge/details.html?id=<id> », seulement si
+  le premier ne renvoie rien. À confirmer par le rapport du lendemain.
 ---
 
 ## 5. Registre des décisions

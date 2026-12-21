@@ -207,7 +207,9 @@ def sonder_site(src: str, alertes: dict) -> str:
         return f"{nom} : {len(cands)} annonces, sans lien a lire"
     try:
         items = ss.fetch_ad(src, c0.url)
-        c = ss.to_candidate(items[0]) if items else None
+        if not items:
+            raise RuntimeError("l'acteur n'a renvoye aucune annonce pour ce lien. " + diagnostic(items, c0))
+        c = ss.to_candidate(items[0])
         if not c or not (c.prix_eur and c.km is not None and c.annee):
             raise RuntimeError("annonce lue mais prix, kilometrage ou annee absents. " + diagnostic(items, c0))
     except Plafond:
@@ -223,7 +225,8 @@ def diagnostic(items: list, c0) -> str:
     """Ce que le site a vraiment renvoye, pour comprendre sans relancer : nombre d'annonces, champs
     presents, valeurs lues, et ce que la recherche avait trouve pour la meme annonce."""
     if not items:
-        return "Aucune annonce renvoyee."
+        return (f"La recherche avait pourtant lu cette annonce : {c0.prix_eur} EUR, {c0.km} km, {c0.annee}."
+                if c0 else "Aucune annonce renvoyee.")
     it = items[0] if isinstance(items[0], dict) else {}
     err = next((str(it[k])[:120] for k in ("error", "errorMessage", "message", "#error") if it.get(k)), None)
     vals = {k: it.get(k) for k in ("price", "mileageKm", "mileage", "firstRegistration", "year") if k in it}

@@ -822,6 +822,8 @@ def _fetch_ad_raw(source: str, url: str) -> list[dict]:
         return fetch_kleinanzeigen_ad(url)
     if source == "leboncoin":
         return _fetch_leboncoin_ad(url)
+    if source == "mobile_de":
+        return _fetch_mobile_de_ad(url)
     elif source == "lacentrale":
         # Mode detail : description, puissance, proprietaires, historique de prix.
         payload = {"startUrls": [{"url": url}], "scrapeDetailPages": True, "maxItems": 1}
@@ -858,6 +860,25 @@ def _fetch_leboncoin_ad(url: str) -> list[dict]:
                            "bloquee par Leboncoin ou annonce retiree. Analyse arretee pour ne pas noter "
                            "la mauvaise voiture")
     raise RuntimeError(f"Leboncoin n'a pas laisse lire cette annonce ({detail})")
+
+
+def _fetch_mobile_de_ad(url: str) -> list[dict]:
+    """Une annonce mobile.de. Le 21/12/2026, l'acteur a renvoye 0 annonce pour un lien
+    « suchen.mobile.de/auto-inserat/<nom>/<id>.html » (constate par la surveillance), alors qu'il le
+    lisait le 05/12. Second essai avec la forme classique du lien, « fahrzeuge/details.html?id=<id> »,
+    seulement si le premier ne renvoie rien."""
+    liens = [url]
+    i = ad_id("mobile_de", url)
+    canon = f"https://suchen.mobile.de/fahrzeuge/details.html?id={i}" if i else None
+    if canon and canon != url:
+        liens.append(canon)
+    for lien in liens:
+        items = _post(_ACTORS["mobile_de"], {"proxyConfiguration": {"useApifyProxy": True},
+                                            "startUrls": [{"url": lien}], "maxResults": 3})
+        items = [it for it in items if isinstance(it, dict)]
+        if items:
+            return items
+    return []
 
 
 def fetch_kleinanzeigen_ad(url: str) -> list[dict]:

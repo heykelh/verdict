@@ -252,3 +252,22 @@ def test_carte_grise_puissance_fiscale_et_mois_immat():
     # Format mobile.de / AutoScout24 : « 2011-07-01 » ou « 06/2025 ».
     assert ss._month("2011-07-01") == 7 and ss._month("06/2025") == 6 and ss._month("2015") is None
     assert ss._cv("120") is None      # valeur aberrante ignoree
+
+
+def test_mobile_de_second_essai_avec_le_lien_classique(monkeypatch):
+    url = "https://suchen.mobile.de/auto-inserat/volkswagen-golf-7-castrop-rauxel/62747315408256.html"
+    ad = {"listingId": "62747315408256", "url": url, "price": 9990, "mileageKm": 120000, "firstRegistration": "03/2016"}
+    appels = []
+
+    def fake_post(actor, payload, timeout=300):
+        appels.append(payload["startUrls"][0]["url"])
+        return [] if "auto-inserat" in payload["startUrls"][0]["url"] else [ad]
+    monkeypatch.setattr(ss, "_post", fake_post)
+    items = ss.fetch_ad("mobile_de", url)
+    assert ss.to_candidate(items[0]).prix_eur == 9990
+    assert appels == [url, "https://suchen.mobile.de/fahrzeuge/details.html?id=62747315408256"]
+    # Le premier lien suffit : un seul appel.
+    appels.clear()
+    monkeypatch.setattr(ss, "_post", lambda actor, payload, timeout=300: appels.append(1) or [ad])
+    ss.fetch_ad("mobile_de", url)
+    assert appels == [1]

@@ -76,7 +76,7 @@ def test_diagnostic_de_lecture():
     c0 = SimpleNamespace(prix_eur=31990, km=45000, annee=2021)
     d = sv.diagnostic([{"price": 31990, "mileageKm": None, "title": "Golf GTI"}], c0)
     assert "mileageKm" in d and "31990 EUR, 45000 km, 2021" in d
-    assert sv.diagnostic([], c0) == "Aucune annonce renvoyee."
+    assert "pourtant lu" in sv.diagnostic([], c0) and sv.diagnostic([], None) == "Aucune annonce renvoyee."
 
 
 def test_sonde_d_un_site(monkeypatch):

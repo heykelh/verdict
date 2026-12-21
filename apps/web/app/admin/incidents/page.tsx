@@ -18,6 +18,7 @@ const KIND: Record<string, [string, string]> = {
   prix_absent: ["Pas assez de comparables", "#9c6b00"],
   affichage: ["Plantage du bilan", "#b2321f"],
   reseau: ["Serveur injoignable", "#b2321f"],
+  surveillance: ["Surveillance automatique", "#7a1fa2"],
   autre: ["Autre", "#6b6246"],
 };
 const panel: React.CSSProperties = { background: SAND, border: `3px solid ${INK}`, borderRadius: 4, padding: "16px 18px", marginBottom: 18, boxShadow: "5px 5px 0 rgba(0,0,0,.35)" };

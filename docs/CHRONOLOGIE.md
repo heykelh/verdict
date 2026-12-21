@@ -641,6 +641,14 @@ Variables d'environnement :
   renvoie **aucune annonce** pour un lien « auto-inserat/<nom>/<id>.html » (il le lisait le 05/12).
   Correction : second essai avec la forme classique « fahrzeuge/details.html?id=<id> », seulement si
   le premier ne renvoie rien. À confirmer par le rapport du lendemain.
+- Troisième passage (14 h 53) : toujours 0 annonce avec la forme classique. **Acteur de secours pour
+  lire une annonce mobile.de** : `blackfalcondata~mobile-de-scraper` (même éditeur que l'acteur de
+  recherche Leboncoin), dont la page indique qu'un lien d'annonce (« details.html?id=… » ou
+  « /auto-inserat/… ») renvoie cette annonce. Appelé seulement si l'acteur habituel ne renvoie rien ;
+  ses champs sont ramenés au format commun (numéro d'annonce dans `listingKey`, lien dans
+  `canonicalUrl`). L'essai avec la forme classique du lien est retiré.
+- **Soucis de la surveillance historisés** dans le journal des incidents (type « Surveillance
+  automatique », avec la marche à suivre) : la notification ouvre `/admin/incidents`, qui les montre.
 ---
 
 ## 5. Registre des décisions

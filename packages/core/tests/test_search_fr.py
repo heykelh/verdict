@@ -254,20 +254,24 @@ def test_carte_grise_puissance_fiscale_et_mois_immat():
     assert ss._cv("120") is None      # valeur aberrante ignoree
 
 
-def test_mobile_de_second_essai_avec_le_lien_classique(monkeypatch):
+def test_mobile_de_acteur_de_secours_pour_un_lien(monkeypatch):
     url = "https://suchen.mobile.de/auto-inserat/volkswagen-golf-7-castrop-rauxel/62747315408256.html"
-    ad = {"listingId": "62747315408256", "url": url, "price": 9990, "mileageKm": 120000, "firstRegistration": "03/2016"}
+    secours = {"listingId": "82921153c4e6eaef495", "listingKey": "62747315408256", "canonicalUrl": url,
+               "price": 9990, "mileageKm": 120000, "firstRegistration": "03/2016", "fuelType": "PETROL",
+               "powerKw": 81, "imageUrls": ["https://img/1.jpg"]}
     appels = []
 
     def fake_post(actor, payload, timeout=300):
-        appels.append(payload["startUrls"][0]["url"])
-        return [] if "auto-inserat" in payload["startUrls"][0]["url"] else [ad]
+        appels.append(actor)
+        return [] if actor == ss._ACTORS["mobile_de"] else [secours]
     monkeypatch.setattr(ss, "_post", fake_post)
     items = ss.fetch_ad("mobile_de", url)
-    assert ss.to_candidate(items[0]).prix_eur == 9990
-    assert appels == [url, "https://suchen.mobile.de/fahrzeuge/details.html?id=62747315408256"]
-    # Le premier lien suffit : un seul appel.
+    c = ss.to_candidate(items[0])
+    assert (c.prix_eur, c.km, c.annee, c.puissance_kw) == (9990, 120000, 2016, 81)
+    assert appels == [ss._ACTORS["mobile_de"], ss.MOBILE_DETAILS]
+    # L'acteur habituel suffit : un seul appel.
     appels.clear()
-    monkeypatch.setattr(ss, "_post", lambda actor, payload, timeout=300: appels.append(1) or [ad])
+    monkeypatch.setattr(ss, "_post", lambda actor, payload, timeout=300: appels.append(actor) or [
+        {"listingId": "62747315408256", "url": url, "price": 1, "mileageKm": 1, "firstRegistration": "2016"}])
     ss.fetch_ad("mobile_de", url)
-    assert appels == [1]
+    assert appels == [ss._ACTORS["mobile_de"]]

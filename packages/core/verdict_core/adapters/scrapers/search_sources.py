@@ -47,6 +47,11 @@ FR_SOURCES = frozenset(MARKETS["fr"])
 # une autre annonce que celle demandee, constate le 05/12/2026 sur le corpus du banc d'essai).
 LBC_DETAILS = "silentflow~leboncoin-details-scraper-ppr"
 
+# Lecture d'UNE annonce mobile.de en secours : l'acteur de recherche (topapi) ne renvoie plus rien
+# pour un lien d'annonce depuis le 21/12/2026 (constate par la surveillance). Celui-ci accepte
+# explicitement un lien d'annonce (« details.html?id=… » ou « /auto-inserat/… »).
+MOBILE_DETAILS = "blackfalcondata~mobile-de-scraper"
+
 
 # --- Identifiant d'annonce dans un lien : verifier que l'annonce lue est bien celle demandee ---
 _AD_ID = {
@@ -863,22 +868,28 @@ def _fetch_leboncoin_ad(url: str) -> list[dict]:
 
 
 def _fetch_mobile_de_ad(url: str) -> list[dict]:
-    """Une annonce mobile.de. Le 21/12/2026, l'acteur a renvoye 0 annonce pour un lien
-    « suchen.mobile.de/auto-inserat/<nom>/<id>.html » (constate par la surveillance), alors qu'il le
-    lisait le 05/12. Second essai avec la forme classique du lien, « fahrzeuge/details.html?id=<id> »,
-    seulement si le premier ne renvoie rien."""
-    liens = [url]
-    i = ad_id("mobile_de", url)
-    canon = f"https://suchen.mobile.de/fahrzeuge/details.html?id={i}" if i else None
-    if canon and canon != url:
-        liens.append(canon)
-    for lien in liens:
-        items = _post(_ACTORS["mobile_de"], {"proxyConfiguration": {"useApifyProxy": True},
-                                            "startUrls": [{"url": lien}], "maxResults": 3})
-        items = [it for it in items if isinstance(it, dict)]
-        if items:
-            return items
-    return []
+    """Une annonce mobile.de : acteur habituel d'abord ; s'il ne renvoie rien (cas constate le
+    21/12/2026, meme avec la forme classique du lien), acteur de secours qui lit les liens d'annonce."""
+    items = _post(_ACTORS["mobile_de"], {"proxyConfiguration": {"useApifyProxy": True},
+                                        "startUrls": [{"url": url}], "maxResults": 3})
+    items = [it for it in items if isinstance(it, dict)]
+    if items:
+        return items
+    items = _post(MOBILE_DETAILS, {"startUrls": [url], "maxResults": 1,
+                                   "proxyConfiguration": {"useApifyProxy": True}})
+    return [_norm_mobile_details(it) for it in items if isinstance(it, dict)]
+
+
+def _norm_mobile_details(it: dict) -> dict:
+    """Acteur de secours : son identifiant « listingId » est un code interne ; le numero d'annonce
+    mobile.de est dans « listingKey » et le lien dans « canonicalUrl ». Le reste (price, mileageKm,
+    firstRegistration, fuelType, powerKw) a deja les noms attendus."""
+    out = dict(it)
+    out["listingId"] = it.get("listingKey") or it.get("listingId")
+    out["url"] = it.get("canonicalUrl") or it.get("url") or it.get("sourceUrl")
+    if not out.get("images") and isinstance(it.get("imageUrls"), list):
+        out["images"] = it["imageUrls"]
+    return out
 
 
 def fetch_kleinanzeigen_ad(url: str) -> list[dict]:

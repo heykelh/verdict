@@ -36,7 +36,7 @@ from verdict_core.config import settings
 
 STORE_NAME = "verdict-incidents"
 PER_DAY_MAX = 500
-KINDS = {"lien", "lecture", "autre_annonce", "incomplete", "prix", "prix_absent", "affichage", "reseau", "autre"}
+KINDS = {"lien", "lecture", "autre_annonce", "incomplete", "prix", "prix_absent", "affichage", "reseau", "surveillance", "autre"}
 
 router = APIRouter()
 _lock = threading.Lock()

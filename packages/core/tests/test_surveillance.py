@@ -40,6 +40,7 @@ def _etat(monkeypatch):
     etat = {}
     monkeypatch.setattr(sv, "lire_etat", lambda sid: etat)
     monkeypatch.setattr(sv, "ecrire_etat", lambda sid, e: None)       # publier modifie l'etat en place
+    monkeypatch.setattr(sv, "apify", lambda m, p, b=None: [])           # journal : pas de reseau
     return etat
 
 
@@ -95,3 +96,18 @@ def test_sonde_d_un_site(monkeypatch):
     al = {}
     sv.sonder_site("lacentrale", al)
     assert "recherche:lacentrale" in al
+
+
+def test_soucis_historises_dans_le_journal(monkeypatch, envois):
+    _etat(monkeypatch)
+    ecrits = {}
+
+    def apify(m, p, b=None):
+        if m == "GET":
+            return [{"kind": "lecture", "at": "x"}]
+        ecrits[p] = sv.json.loads(b)
+    monkeypatch.setattr(sv, "apify", apify)
+    sv.publier("complet", {"lecture:mobile_de": "mobile.de : lecture en echec"}, ["r"], "S")
+    (cle, jour), = [(k, v) for k, v in ecrits.items() if "incidents-" in k]
+    assert len(jour) == 2 and jour[1]["kind"] == "surveillance" and jour[1]["source"] == "mobile_de"
+    assert "Comment reparer" in jour[1]["detail"]

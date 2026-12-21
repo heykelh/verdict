@@ -124,6 +124,7 @@ def acteurs() -> dict[str, list[str]]:
     for src, act in ss._ACTORS.items():
         out.setdefault(act, []).append(src)
     out.setdefault(ss.LBC_DETAILS, []).append("leboncoin (lecture d'une annonce)")
+    out.setdefault(ss.MOBILE_DETAILS, []).append("mobile.de (lecture d'une annonce, secours)")
     return out
 
 
@@ -298,6 +299,28 @@ def bloc_souci(cle: str, msg: str) -> str:
     return f"PROBLEME : {msg}\nCOMMENT REPARER : {reparer(cle)}"
 
 
+def historiser(sid: str | None, alertes: dict) -> None:
+    """Ajoute les soucis envoyes au journal des incidents (page /admin/incidents), dans le meme
+    stockage que les incidents des analyses : un enregistrement par jour."""
+    if not sid or not alertes:
+        return
+    key = f"incidents-{datetime.now(timezone.utc):%Y-%m-%d}"
+    try:
+        try:
+            jour = apify("GET", f"/key-value-stores/{sid}/records/{key}")
+        except urllib.error.HTTPError:
+            jour = []
+        jour = jour if isinstance(jour, list) else []
+        at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for k, msg in alertes.items():
+            src = k.split(":", 1)[1] if ":" in k and k.split(":", 1)[1] in NOMS else None
+            jour.append({"at": at, "kind": "surveillance", "source": src, "url": "", "status": None,
+                         "detail": f"{msg} | Comment reparer : {reparer(k)}"[:600], "origin": "surveillance"})
+        apify("PUT", f"/key-value-stores/{sid}/records/{key}", json.dumps(jour[-500:], ensure_ascii=False).encode())
+    except Exception as e:  # le journal ne doit pas empecher la notification
+        print("JOURNAL_NON_ECRIT", e)
+
+
 def publier(mode: str, alertes: dict, resume: list[str], sid: str | None) -> None:
     now = time.time()
     etat = lire_etat(sid) if sid else {}
@@ -319,17 +342,19 @@ def publier(mode: str, alertes: dict, resume: list[str], sid: str | None) -> Non
         notify.send(titre, "\n".join(corps), priority="haute" if alertes else "basse",
                     tags=["rotating_light"] if alertes else ["white_check_mark"],
                     click=f"{SITE_URL}/admin/incidents")
+        historiser(sid, alertes)
         for k in [k for k in etat if mode_de(k) == "complet" and k not in alertes]:
             etat.pop(k)
         for k, m in alertes.items():
             # Le rapport vaut envoi : le mode rapide ne renvoie pas le meme souci tout de suite.
             etat[k] = {"mode": mode_de(k), "depuis": etat.get(k, {}).get("depuis", now), "envoi": now, "msg": m}
     else:
-        nouvelles, retablies = [], []
+        nouvelles, retablies, envoyees = [], [], {}
         for k, msg in alertes.items():
             e = etat.get(k)
             if not e or now - e.get("envoi", 0) >= RAPPEL_H * 3600:
                 nouvelles.append(("(toujours) " if e else "") + bloc_souci(k, msg))
+                envoyees[k] = msg
                 etat[k] = {"mode": "rapide", "depuis": (e or {}).get("depuis", now), "envoi": now, "msg": msg}
         for k in [k for k, e in etat.items() if mode_de(k) == "rapide" and k not in alertes]:
             retablies.append(etat.pop(k)["msg"])
@@ -338,6 +363,7 @@ def publier(mode: str, alertes: dict, resume: list[str], sid: str | None) -> Non
             notify.send(f"AutoVerdicts : {len(nouvelles)} souci(s) detecte(s)", "\n\n".join(nouvelles),
                         priority="urgente" if urgent else "haute", tags=["rotating_light"],
                         click=f"{SITE_URL}/admin/incidents")
+        historiser(sid, envoyees)
         if retablies:
             notify.send("AutoVerdicts : retabli", "Ces soucis ont disparu :\n\n" + "\n\n".join(retablies),
                         priority="normale", tags=["white_check_mark"])

@@ -612,6 +612,22 @@ Variables d'environnement :
   essai qui renvoie la bonne annonce est retenu ; l'erreur détaille ce que chaque essai a renvoyé, et
   le site explique que Leboncoin bloque parfois la lecture (réessayer) au lieu de parler d'annonce
   retirée.
+
+### 07/12/2026 (soir) — Alertes ntfy et surveillance automatique
+- **Incidents sur ntfy** (`verdict_core/notify.py`, `verdict_api/incidents.py`) : chaque analyse ratée
+  part aussi en notification sur le téléphone (variable `VERDICT_NTFY_TOPIC` sur Render), au plus une
+  fois par type et par site toutes les 30 minutes ; les liens non reconnus (erreur du visiteur) ne sont
+  pas notifiés. Un clic sur la notification ouvre `/admin/incidents`.
+- **Surveillance sans tester de lien à la main** (`scripts/surveillance.py`, lancée par GitHub Actions,
+  `.github/workflows/surveillance.yml`, gratuit pour un dépôt public) :
+  - toutes les heures, gratuit : site en ligne, quota Apify du mois (alerte à 80 %), acteurs Apify
+    toujours disponibles, échecs répétés des analyses des clients sur les 2 dernières heures ;
+  - chaque matin : réveil du serveur Render, puis sur chaque site une petite recherche trouve une
+    annonce fraîche et la lit par son lien, comme une analyse de client (plafond de 24 appels Apify) ;
+  - une alerte n'est envoyée qu'une fois puis rappelée toutes les 6 heures, un message « rétabli »
+    part quand le souci disparaît ; bilan « tout va bien » le lundi ; notification aussi si la
+    surveillance elle-même plante.
+- Secrets GitHub : `VERDICT_APIFY_TOKEN`, `VERDICT_NTFY_TOPIC`. Tests : 120 au vert.
 ---
 
 ## 5. Registre des décisions
@@ -660,6 +676,7 @@ Variables d'environnement :
 | 05/12 | Nom public : AutoVerdicts | Aligné sur le nom de domaine |
 | 07/12 | Valeur de marché réservée au Premium (outil DMG) | Demande du client ; supprime aussi le coût Apify par analyse publique |
 | 07/12 | Carte grise calculée dans le navigateur, en fourchette | Barèmes publics fixes ; la région change le montant sans rappeler le serveur |
+| 07/12 | Surveillance par GitHub Actions + alertes ntfy | Gratuit (dépôt public), tourne même quand Render dort ; la sonde quotidienne trouve elle-même une annonce à lire |
 | 07/12 | Leboncoin : jusqu'à 3 essais de lecture d'une annonce | Lecture parfois bloquée par Leboncoin ; un appel de plus seulement en cas d'échec |
 | 07/12 | Kilométrage : lecture neutre, sans pénalité annuelle | Demande du client : faible kilométrage ≠ compteur trafiqué |
 | 05/12 | Pas de « ping » extérieur pour empêcher la veille Render | Render le considère comme un abus de l'offre gratuite ; la vraie solution est l'instance Starter (7 $/mois) |

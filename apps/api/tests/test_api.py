@@ -206,3 +206,21 @@ def test_incidents_notes_et_reserves_a_l_admin(monkeypatch):
                      json={"kind": "affichage", "url": "u", "detail": "TypeError dans le bilan"})
     assert ok.status_code == 200
     assert client.get("/incidents", headers={"X-Admin-Token": "secret"}).json()["incidents"][0]["origin"] == "site"
+
+
+def test_incident_notifie_sur_ntfy_sans_inonder(monkeypatch):
+    from verdict_api import incidents
+    envois = []
+    monkeypatch.setenv("VERDICT_INCIDENTS", "on")
+    monkeypatch.setenv("VERDICT_NTFY_TOPIC", "sujet-test")
+    monkeypatch.setattr(incidents, "_enabled", lambda: False)          # pas d'ecriture chez Apify
+    monkeypatch.setattr(incidents.notify, "send", lambda t, m, **k: envois.append((t, m)))
+    monkeypatch.setattr(incidents.threading, "Thread",
+                        lambda target, args, daemon: type("T", (), {"start": lambda s: target(*args)})())
+    incidents._last_notif.clear()
+    incidents.log_incident("lecture", source="leboncoin", status=502, detail="bloque", url="https://x/1")
+    incidents.log_incident("lecture", source="leboncoin", status=502, detail="encore", url="https://x/2")
+    incidents.log_incident("lien", source=None, status=400, detail="lien inconnu")   # erreur du visiteur
+    incidents.log_incident("lecture", source="lacentrale", status=502, detail="autre site")
+    assert [t for t, _ in envois] == ["AutoVerdicts : incident leboncoin", "AutoVerdicts : incident lacentrale"]
+    assert "annonce illisible" in envois[0][1] and "https://x/1" in envois[0][1]

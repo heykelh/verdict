@@ -10,6 +10,11 @@ serveur : aucun compte ni service en plus, cout negligeable (quelques ecritures 
 Une copie reste en memoire pour l'affichage immediat.
 
 Consultation : GET /incidents, reserve a l'admin (en-tete X-Admin-Token = VERDICT_ADMIN_TOKEN).
+
+Notification : si VERDICT_NTFY_TOPIC est defini, chaque incident part aussi sur ntfy, au plus une
+fois par type et par site toutes les 30 minutes (VERDICT_NTFY_DELAI_MIN) pour ne pas inonder le
+telephone. Les liens non reconnus (erreur de copier-coller du visiteur) ne sont pas notifies
+(VERDICT_NTFY_IGNORER, types separes par des virgules).
 """
 from __future__ import annotations
 
@@ -26,6 +31,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from verdict_core import notify
 from verdict_core.config import settings
 
 STORE_NAME = "verdict-incidents"
@@ -36,6 +42,15 @@ router = APIRouter()
 _lock = threading.Lock()
 _recent: deque[dict] = deque(maxlen=300)
 _store_id: Optional[str] = None
+_last_notif: dict[tuple, float] = {}
+
+SITE_URL = os.environ.get("VERDICT_SITE_URL", "https://www.autoverdicts.fr").rstrip("/")
+LIBELLES = {
+    "lecture": "annonce illisible", "autre_annonce": "autre annonce renvoyee par le site",
+    "incomplete": "annonce incomplete", "prix": "prix de marche impossible",
+    "prix_absent": "pas d'annonces comparables", "affichage": "le bilan a plante dans le navigateur",
+    "reseau": "serveur injoignable depuis le site", "lien": "lien non reconnu", "autre": "autre erreur",
+}
 
 
 def _enabled() -> bool:
@@ -104,7 +119,38 @@ def log_incident(kind: str, *, url: Optional[str] = None, source: Optional[str] 
         print("INCIDENT " + json.dumps(inc, ensure_ascii=False), flush=True)   # aussi dans les logs Render
     if _enabled():
         threading.Thread(target=_persist, args=(inc,), daemon=True).start()
+    if _should_notify(inc):
+        threading.Thread(target=_notify, args=(inc,), daemon=True).start()
     return inc
+
+
+def _should_notify(inc: dict) -> bool:
+    if not notify.enabled() or (os.environ.get("VERDICT_APIFY_MODE") or "live").lower() != "live":
+        return False
+    if os.environ.get("VERDICT_INCIDENTS", "").lower() in ("off", "0", "non"):
+        return False
+    ignore = {k.strip() for k in os.environ.get("VERDICT_NTFY_IGNORER", "lien").split(",") if k.strip()}
+    if inc["kind"] in ignore:
+        return False
+    delai = float(os.environ.get("VERDICT_NTFY_DELAI_MIN", "30")) * 60
+    key = (inc["kind"], inc.get("source"))
+    now = time.time()
+    with _lock:
+        if now - _last_notif.get(key, 0) < delai:
+            return False
+        _last_notif[key] = now
+    return True
+
+
+def _notify(inc: dict) -> None:
+    site = inc.get("source") or "site inconnu"
+    msg = "\n".join(x for x in [
+        f"{LIBELLES.get(inc['kind'], inc['kind'])} ({site}{', HTTP ' + str(inc['status']) if inc.get('status') else ''})",
+        inc.get("detail") or "",
+        inc.get("url") or "",
+    ] if x)
+    notify.send(f"AutoVerdicts : incident {site}", msg, priority="haute", tags=["warning"],
+                click=f"{SITE_URL}/admin/incidents")
 
 
 class IncidentIn(BaseModel):

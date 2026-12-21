@@ -1,0 +1,58 @@
+name: Surveillance AutoVerdicts
+
+# Toutes les heures : verifications gratuites (site, quota Apify, acteurs, echecs des analyses).
+# Chaque jour vers 6 h 45 (heure de Paris en hiver) : verification complete, qui lit une annonce
+# fraiche sur chaque site (quelques appels Apify, plafond de 24).
+# Alerte sur ntfy en cas de souci. Lancement manuel possible : onglet Actions > Run workflow.
+on:
+  schedule:
+    - cron: "17 * * * *"
+    - cron: "43 5 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "rapide (gratuit) ou complet (quelques appels Apify)"
+        default: rapide
+        type: choice
+        options: [rapide, complet]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: surveillance
+  cancel-in-progress: false
+
+jobs:
+  surveiller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer le moteur
+        run: pip install -e packages/core
+
+      - name: Surveiller
+        env:
+          VERDICT_APIFY_TOKEN: ${{ secrets.VERDICT_APIFY_TOKEN }}
+          VERDICT_NTFY_TOPIC: ${{ secrets.VERDICT_NTFY_TOPIC }}
+          VERDICT_NTFY_TOKEN: ${{ secrets.VERDICT_NTFY_TOKEN }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '43 5 * * *' && 'complet' || 'rapide') }}
+        run: python scripts/surveillance.py "$MODE"
+
+      # Si la surveillance elle-meme plante, on le sait aussi.
+      - name: Prevenir si la surveillance a plante
+        if: failure()
+        env:
+          VERDICT_NTFY_TOPIC: ${{ secrets.VERDICT_NTFY_TOPIC }}
+        run: |
+          if [ -n "$VERDICT_NTFY_TOPIC" ]; then
+            curl -s -H "Title: AutoVerdicts : la surveillance a plante" -H "Priority: high" -H "Tags: warning" \
+              -d "Voir l'onglet Actions du depot GitHub : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              "https://ntfy.sh/$VERDICT_NTFY_TOPIC"
+          fi

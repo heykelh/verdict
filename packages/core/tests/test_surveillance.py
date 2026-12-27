@@ -87,6 +87,8 @@ def test_sonde_d_un_site(monkeypatch):
     monkeypatch.setattr(sv.ss, "to_candidate", lambda it: SimpleNamespace(prix_eur=9000, km=1000, annee=2019))
     al = {}
     assert "OK" in sv.sonder_site("leboncoin", al) and not al
+    monkeypatch.setattr(sv.ss, "fetch_ad", lambda src, url: [{"_lecteur": "service de secours"}])
+    assert "lue par le service de secours" in sv.sonder_site("mobile_de", al)
     def ko(src, url):
         raise RuntimeError("Leboncoin n'a pas laisse lire cette annonce")
     monkeypatch.setattr(sv.ss, "fetch_ad", ko)

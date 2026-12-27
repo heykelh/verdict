@@ -845,9 +845,10 @@ def _fetch_leboncoin_ad(url: str) -> list[dict]:
     essais = [(LBC_DETAILS, {"urls": [url], "maxItems": 1}),
               (_ACTORS["leboncoin"], {"startUrls": [url], "maxResults": 1}),
               (LBC_DETAILS, {"urls": [url], "maxItems": 1})]
+    lecteurs = ["service de lecture", "service de recherche (secours)", "service de lecture (2e essai)"]
     constats: list[str] = []
     autre = None
-    for actor, payload in essais:
+    for n, (actor, payload) in enumerate(essais):
         try:
             items = [i for i in _post(actor, payload) if isinstance(i, dict)]
         except RuntimeError as e:
@@ -855,7 +856,7 @@ def _fetch_leboncoin_ad(url: str) -> list[dict]:
             continue
         norm = [normalize("leboncoin", i) for i in items]
         if norm and same_ad("leboncoin", url, norm):
-            return items
+            return [{**i, "_lecteur": lecteurs[n]} for i in items]
         if norm:
             autre = autre or norm[0].get("url")
         constats.append(f"autre annonce ({norm[0].get('url') or '?'})" if norm else "aucune annonce")
@@ -867,17 +868,36 @@ def _fetch_leboncoin_ad(url: str) -> list[dict]:
     raise RuntimeError(f"Leboncoin n'a pas laisse lire cette annonce ({detail})")
 
 
+def _search_mobile_de(call, make, model, max_results) -> list[dict]:
+    """Recherche mobile.de : acteur habituel ; s'il echoue (passage en echec constate le 27/12/2026)
+    ou ne renvoie rien, acteur de secours avec la marque et le modele. Le secours ne recoit pas tous
+    les filtres : prix, annees et kilometrage sont de toute facon reverifies ensuite (_passes)."""
+    try:
+        got = [it for it in call() if isinstance(it, dict)]
+        if got:
+            return [{**it, "_lecteur": "service habituel"} for it in got]
+    except RuntimeError as e:
+        print(f"MOBILE_DE_SECOURS recherche : {str(e)[:160]}", flush=True)
+    items = _post(MOBILE_DETAILS, {"make": make, "model": model, "maxResults": max_results,
+                                   "proxyConfiguration": {"useApifyProxy": True}})
+    return [{**_norm_mobile_details(it), "_lecteur": "service de secours"} for it in items if isinstance(it, dict)]
+
+
 def _fetch_mobile_de_ad(url: str) -> list[dict]:
-    """Une annonce mobile.de : acteur habituel d'abord ; s'il ne renvoie rien (cas constate le
-    21/12/2026, meme avec la forme classique du lien), acteur de secours qui lit les liens d'annonce."""
-    items = _post(_ACTORS["mobile_de"], {"proxyConfiguration": {"useApifyProxy": True},
-                                        "startUrls": [{"url": url}], "maxResults": 3})
+    """Une annonce mobile.de : acteur habituel d'abord ; s'il echoue ou ne renvoie rien (cas
+    constates les 21 et 27/12/2026), acteur de secours qui lit les liens d'annonce."""
+    try:
+        items = _post(_ACTORS["mobile_de"], {"proxyConfiguration": {"useApifyProxy": True},
+                                            "startUrls": [{"url": url}], "maxResults": 3})
+    except RuntimeError as e:
+        print(f"MOBILE_DE_SECOURS lecture : {str(e)[:160]}", flush=True)
+        items = []
     items = [it for it in items if isinstance(it, dict)]
     if items:
-        return items
+        return [{**it, "_lecteur": "service habituel"} for it in items]
     items = _post(MOBILE_DETAILS, {"startUrls": [url], "maxResults": 1,
                                    "proxyConfiguration": {"useApifyProxy": True}})
-    return [_norm_mobile_details(it) for it in items if isinstance(it, dict)]
+    return [{**_norm_mobile_details(it), "_lecteur": "service de secours"} for it in items if isinstance(it, dict)]
 
 
 def _norm_mobile_details(it: dict) -> dict:
@@ -960,6 +980,8 @@ def search_source(source, make, model, f: dict | None = None,
     def live():
         call = (lambda: _post(_ACTORS[source], payload, run_timeout=run_timeout)) if run_timeout \
             else (lambda: _post(_ACTORS[source], payload))
+        if source == "mobile_de":
+            return _search_mobile_de(call, make, model, max_results)
         got = call()
         # Leboncoin renvoie parfois 0 annonce sur une recherche qui en a (blocage passager du site,
         # constate sur le corpus) : un second essai, qui ne coute rien s'il ne renvoie rien.
@@ -968,6 +990,7 @@ def search_source(source, make, model, f: dict | None = None,
         return got
 
     items = replay.search(source, make, model, live, f, payload)
+    lecteur = next((it.get("_lecteur") for it in items if isinstance(it, dict) and it.get("_lecteur")), None)
     items = [normalize(source, it) for it in items]
     if source == "kleinanzeigen":
         # On ne garde que les pages d'annonce (pas les pages de resultats), dans la limite demandee.
@@ -1003,6 +1026,8 @@ def search_source(source, make, model, f: dict | None = None,
             st["sans_date"] += 1
         st["retenues"] += 1
         out.append(c)
+    if lecteur:
+        st["lecteur"] = lecteur
     if stats is not None:
         stats[source] = st
     return out

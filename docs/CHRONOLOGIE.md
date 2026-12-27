@@ -649,6 +649,20 @@ Variables d'environnement :
   `canonicalUrl`). L'essai avec la forme classique du lien est retiré.
 - **Soucis de la surveillance historisés** dans le journal des incidents (type « Surveillance
   automatique », avec la marche à suivre) : la notification ouvre `/admin/incidents`, qui les montre.
+- Passage de 15 h 24 : **les 6 sites OK**, mobile.de lu par l'acteur de secours. Le rapport précise
+  désormais quel service a lu l'annonce (mobile.de : habituel ou secours ; Leboncoin : lecture,
+  recherche en secours ou 2e essai), pour savoir quand le service habituel refonctionne.
+
+### 27/12/2026 — mobile.de : l'acteur habituel tombe en panne
+- La surveillance signale « la recherche d'annonces échoue » sur mobile.de : passage de
+  `topapi~mobile-de-listings-scraper` en échec (FAILED, HTTP 400). Problème : une panne de l'acteur
+  habituel arrêtait aussi la lecture d'une annonce, car le secours n'était appelé que sur un résultat
+  vide, pas sur une erreur.
+- Correction : en cas d'échec **ou** de résultat vide, la lecture d'une annonce et la recherche
+  (prix de marché premium, outil DMG) passent par l'acteur de secours
+  `blackfalcondata~mobile-de-scraper` (recherche par marque et modèle ; prix, années et kilométrage
+  revérifiés ensuite). Le rapport du matin indique quand la recherche est passée par le secours.
+- Page Incidents : les soucis de la surveillance sont marqués « vu par la surveillance ».
 ---
 
 ## 5. Registre des décisions

@@ -269,9 +269,32 @@ def test_mobile_de_acteur_de_secours_pour_un_lien(monkeypatch):
     c = ss.to_candidate(items[0])
     assert (c.prix_eur, c.km, c.annee, c.puissance_kw) == (9990, 120000, 2016, 81)
     assert appels == [ss._ACTORS["mobile_de"], ss.MOBILE_DETAILS]
+    assert items[0]["_lecteur"] == "service de secours"
     # L'acteur habituel suffit : un seul appel.
     appels.clear()
     monkeypatch.setattr(ss, "_post", lambda actor, payload, timeout=300: appels.append(actor) or [
         {"listingId": "62747315408256", "url": url, "price": 1, "mileageKm": 1, "firstRegistration": "2016"}])
     ss.fetch_ad("mobile_de", url)
     assert appels == [ss._ACTORS["mobile_de"]]
+
+
+def test_mobile_de_secours_si_l_acteur_habituel_echoue(monkeypatch):
+    url = "https://suchen.mobile.de/auto-inserat/vw-golf/62747315408256.html"
+    secours = {"listingKey": "62747315408256", "canonicalUrl": url, "price": 9990, "mileageKm": 120000,
+               "firstRegistration": "03/2016", "make": "Volkswagen", "model": "Golf"}
+    appels = []
+
+    def fake_post(actor, payload, timeout=300, run_timeout=None):
+        appels.append(actor)
+        if actor == ss._ACTORS["mobile_de"]:
+            raise RuntimeError("topapi~mobile-de-listings-scraper HTTP 400 : run-failed")
+        return [secours]
+    monkeypatch.setattr(ss, "_post", fake_post)
+    monkeypatch.setattr(ss.replay, "search", lambda source, make, model, live, f, payload: live())
+    # Lecture d'une annonce : l'echec de l'acteur habituel n'arrete plus l'analyse.
+    assert ss.to_candidate(ss.fetch_ad("mobile_de", url)[0]).prix_eur == 9990
+    # Recherche : secours avec marque et modele, et l'entonnoir dit qui a cherche.
+    st = {}
+    out = ss.search_source("mobile_de", "Volkswagen", "Golf", {}, max_results=5, stats=st, max_age_days=None)
+    assert len(out) == 1 and st["mobile_de"]["lecteur"] == "service de secours"
+    assert appels.count(ss.MOBILE_DETAILS) == 2

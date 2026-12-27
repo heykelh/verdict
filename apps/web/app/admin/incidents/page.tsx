@@ -90,7 +90,7 @@ export default function Incidents() {
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <b style={{ color: col }}>{lab}</b>
               <span style={{ fontSize: 13, color: "#6b6246" }}>
-                {fmt(i.at)} · {i.source ? srcNom(i.source) : "site inconnu"}{i.status ? ` · HTTP ${i.status}` : ""} · {i.origin === "site" ? "vu par le navigateur" : "vu par le serveur"}
+                {fmt(i.at)} · {i.source ? srcNom(i.source) : "site inconnu"}{i.status ? ` · HTTP ${i.status}` : ""} · {i.origin === "site" ? "vu par le navigateur" : i.origin === "surveillance" ? "vu par la surveillance" : "vu par le serveur"}
               </span>
             </div>
             {i.url && <div style={{ fontSize: 13, marginTop: 4, wordBreak: "break-all" }}><a href={i.url} target="_blank" rel="noopener noreferrer">{i.url}</a></div>}

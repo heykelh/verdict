@@ -219,7 +219,11 @@ def sonder_site(src: str, alertes: dict) -> str:
         alertes[f"lecture:{src}"] = (f"{nom} : la lecture d'une annonce par son lien echoue, donc l'analyse "
                                      f"des clients aussi ({str(e)[:700]}). Annonce testee : {c0.url}")
         return f"{nom} : lecture en echec"
-    return f"{nom} : OK ({len(cands)} annonces, lecture {c.prix_eur} EUR)"
+    lecteur = items[0].get("_lecteur") if isinstance(items[0], dict) else None
+    via = f", lue par le {lecteur}" if lecteur else ""
+    if (st.get(src) or {}).get("lecteur") == "service de secours":
+        via += ", recherche par le service de secours"
+    return f"{nom} : OK ({len(cands)} annonces, lecture {c.prix_eur} EUR{via})"
 
 
 def diagnostic(items: list, c0) -> str:
